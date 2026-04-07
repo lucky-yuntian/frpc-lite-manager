@@ -8,215 +8,634 @@ APP = Flask(__name__)
 CONFIG_PATH = Path('/opt/frp/frpc.toml')
 SERVICE_NAME = 'frpc.service'
 
-HTML = '''<!doctype html>
+HTML = r'''<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>FRP 客户端管理</title>
+  <title>FRPC Lite Manager</title>
   <style>
-    :root { --bg:#0b1020; --card:#121935; --muted:#93a0c3; --text:#eef2ff; --line:#2a3563; --accent:#4f7cff; --ok:#22c55e; --warn:#f59e0b; --danger:#ef4444; }
+    :root {
+      --bg: #0b1020;
+      --card: rgba(17, 24, 39, .72);
+      --line: rgba(148, 163, 184, .16);
+      --text: #e5eefc;
+      --muted: #8fa2c9;
+      --soft: #c4d3ee;
+      --primary: #5b8cff;
+      --primary-2: #7c5cff;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --shadow: 0 20px 60px rgba(0,0,0,.34);
+    }
     * { box-sizing: border-box; }
-    body { margin:0; font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif; background:linear-gradient(180deg,#0a1022,#0e1530); color:var(--text); }
-    .wrap { max-width: 1100px; margin: 0 auto; padding: 24px; }
-    .hero { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:20px; }
-    .title { font-size: 30px; font-weight: 800; }
-    .sub { color: var(--muted); margin-top: 6px; }
-    .grid { display:grid; grid-template-columns: 1.2fr 1fr; gap:16px; }
-    .card { background: rgba(18,25,53,.95); border:1px solid var(--line); border-radius:18px; padding:18px; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
-    .card h2 { margin:0 0 14px; font-size:18px; }
-    .row { display:grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap:12px; }
-    .row3 { display:grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap:12px; }
-    label { display:block; font-size:13px; color:var(--muted); margin-bottom:6px; }
-    input, select, textarea { width:100%; background:#0a1126; color:var(--text); border:1px solid var(--line); border-radius:12px; padding:11px 12px; outline:none; }
-    textarea { min-height: 220px; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-    .proxy { border:1px solid var(--line); border-radius:14px; padding:14px; margin-top:12px; background: rgba(10,17,38,.6); }
-    .proxy-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
-    .btns { display:flex; flex-wrap:wrap; gap:10px; margin-top:16px; }
-    button { border:none; border-radius:12px; padding:10px 14px; cursor:pointer; font-weight:700; }
-    .primary { background: var(--accent); color:white; }
-    .ghost { background: #1a2347; color: var(--text); border:1px solid var(--line); }
-    .danger { background: var(--danger); color:white; }
-    .ok { color:#86efac; }
-    .warn { color:#fcd34d; }
-    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-    .status { display:flex; flex-wrap:wrap; gap:12px; font-size:14px; }
-    .pill { padding:8px 12px; border-radius:999px; background:#0a1126; border:1px solid var(--line); }
-    .footer-note { margin-top:8px; color:var(--muted); font-size:13px; }
-    .logbox { white-space: pre-wrap; line-height:1.45; background:#0a1126; border-radius:12px; border:1px solid var(--line); padding:12px; max-height:360px; overflow:auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size:12px; }
-    .top-actions { display:flex; gap:10px; flex-wrap:wrap; }
-    @media (max-width: 900px) { .grid, .row, .row3 { grid-template-columns: 1fr; } .hero { flex-direction:column; align-items:flex-start; } }
+    html, body { margin: 0; padding: 0; }
+    body {
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(circle at top left, rgba(91,140,255,.18), transparent 28%),
+        radial-gradient(circle at top right, rgba(124,92,255,.16), transparent 25%),
+        linear-gradient(180deg, #07101f 0%, #0a1327 50%, #0a1220 100%);
+      min-height: 100vh;
+    }
+    .shell { max-width: 1480px; margin: 0 auto; padding: 28px; }
+    .hero {
+      display: grid;
+      grid-template-columns: 1.4fr .8fr;
+      gap: 18px;
+      margin-bottom: 20px;
+    }
+    .hero-card, .side-card, .section {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(14px);
+    }
+    .hero-card { padding: 26px; position: relative; overflow: hidden; }
+    .hero-card::after {
+      content: '';
+      position: absolute;
+      inset: auto -80px -80px auto;
+      width: 220px;
+      height: 220px;
+      background: radial-gradient(circle, rgba(91,140,255,.25), transparent 68%);
+      pointer-events: none;
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      color: #b8c6e7;
+      padding: 8px 12px;
+      border: 1px solid rgba(255,255,255,.08);
+      border-radius: 999px;
+      background: rgba(255,255,255,.04);
+    }
+    .title { font-size: 34px; font-weight: 800; margin: 16px 0 8px; }
+    .sub { color: var(--muted); line-height: 1.7; max-width: 760px; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .top-actions, .action-row, .editor-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+    .hero-bottom { margin-top: 20px; display: flex; flex-wrap: wrap; gap: 12px; }
+    .metric {
+      min-width: 170px; padding: 14px 16px; border-radius: 18px;
+      background: rgba(8, 15, 30, .52); border: 1px solid var(--line);
+    }
+    .metric-label { color: var(--muted); font-size: 12px; margin-bottom: 6px; }
+    .metric-value { font-weight: 700; }
+    .side-card { padding: 20px; display: flex; flex-direction: column; gap: 12px; justify-content: space-between; }
+    .status-list { display: grid; gap: 10px; }
+    .status-pill {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 13px 14px; border-radius: 16px;
+      background: rgba(8, 15, 30, .5); border: 1px solid var(--line); font-size: 14px;
+    }
+    .status-pill b.ok { color: #86efac; }
+    .status-pill b.warn { color: #fcd34d; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(360px, .9fr); gap: 18px; align-items: start; }
+    .section { padding: 20px; }
+    .section-head {
+      display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px;
+    }
+    .section-title { font-size: 20px; font-weight: 800; }
+    .section-desc { color: var(--muted); font-size: 13px; margin-top: 4px; }
+    .grid-2, .grid-3, .grid-4 { display: grid; gap: 12px; }
+    .grid-2 { grid-template-columns: repeat(2, minmax(0,1fr)); }
+    .grid-3 { grid-template-columns: repeat(3, minmax(0,1fr)); }
+    .grid-4 { grid-template-columns: repeat(4, minmax(0,1fr)); }
+    .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    input, select, textarea {
+      width: 100%; border: 1px solid rgba(148,163,184,.18); background: rgba(4, 12, 24, .8);
+      color: var(--text); border-radius: 14px; padding: 12px 13px; outline: none; transition: .18s ease; font: inherit;
+    }
+    input:focus, select:focus, textarea:focus { border-color: rgba(91,140,255,.65); box-shadow: 0 0 0 3px rgba(91,140,255,.18); }
+    textarea {
+      min-height: 260px; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      line-height: 1.55; font-size: 12px;
+    }
+    button { border: none; border-radius: 14px; padding: 11px 16px; font-weight: 700; cursor: pointer; transition: transform .14s ease; }
+    button:hover { transform: translateY(-1px); }
+    button:active { transform: translateY(0); }
+    .btn-primary { color: white; background: linear-gradient(135deg, var(--primary), var(--primary-2)); box-shadow: 0 12px 26px rgba(91,140,255,.28); }
+    .btn-soft { color: var(--soft); background: rgba(255,255,255,.04); border: 1px solid var(--line); }
+    .btn-danger { color: white; background: linear-gradient(135deg, #ef4444, #dc2626); }
+    .btn-warn { color: white; background: linear-gradient(135deg, #f59e0b, #d97706); }
+    .rule-toolbar { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 12px; align-items: center; }
+    .search { flex: 1; min-width: 220px; }
+    .summary { color: var(--muted); font-size: 13px; }
+    .rules { display: grid; gap: 12px; }
+    .rule-card {
+      border: 1px solid var(--line); border-radius: 18px; background: rgba(8, 15, 30, .55); overflow: hidden;
+    }
+    .rule-top {
+      display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 12px; align-items: start; padding: 16px 16px 0;
+    }
+    .rule-name-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+    .tag {
+      display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 5px 10px; font-size: 12px;
+      background: rgba(91,140,255,.12); border: 1px solid rgba(91,140,255,.25); color: #cfe0ff;
+    }
+    .tag.tcp { background: rgba(34,197,94,.12); border-color: rgba(34,197,94,.26); color: #b8f4ca; }
+    .tag.http { background: rgba(245,158,11,.12); border-color: rgba(245,158,11,.26); color: #fde2ad; }
+    .tag.https { background: rgba(124,92,255,.14); border-color: rgba(124,92,255,.24); color: #ddd0ff; }
+    .route-line { color: var(--soft); font-size: 14px; line-height: 1.6; word-break: break-all; }
+    .rule-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .rule-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; padding: 16px; }
+    .mini { padding: 11px 12px; border-radius: 16px; border: 1px solid var(--line); background: rgba(255,255,255,.02); }
+    .mini-label { color: var(--muted); font-size: 12px; margin-bottom: 6px; }
+    .mini-value { font-size: 13px; color: var(--soft); word-break: break-all; }
+    .empty { padding: 22px; text-align: center; color: var(--muted); border: 1px dashed rgba(148,163,184,.25); border-radius: 18px; background: rgba(255,255,255,.02); }
+    .table-wrap { overflow: auto; border: 1px solid var(--line); border-radius: 18px; background: rgba(8,15,30,.55); }
+    table { width: 100%; border-collapse: collapse; min-width: 860px; }
+    th, td { padding: 12px 14px; border-bottom: 1px solid rgba(148,163,184,.12); text-align: left; font-size: 14px; vertical-align: middle; }
+    th { color: var(--muted); font-weight: 700; background: rgba(255,255,255,.02); }
+    tr:hover td { background: rgba(255,255,255,.02); }
+    .logbox {
+      white-space: pre-wrap; background: rgba(4, 12, 24, .82); border: 1px solid var(--line); border-radius: 18px;
+      padding: 14px; max-height: 400px; overflow: auto; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px; line-height: 1.58; color: #dbe6ff;
+    }
+    .toast {
+      position: fixed; right: 18px; bottom: 18px; max-width: 360px; padding: 14px 16px; border-radius: 16px;
+      border: 1px solid var(--line); background: rgba(15,23,42,.94); box-shadow: var(--shadow); color: var(--text);
+      opacity: 0; transform: translateY(10px); pointer-events: none; transition: .2s ease; z-index: 9999;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .toast.success { border-color: rgba(34,197,94,.34); }
+    .toast.error { border-color: rgba(239,68,68,.34); }
+    .hidden { display: none !important; }
+    @media (max-width: 1160px) { .hero, .layout { grid-template-columns: 1fr; } }
+    @media (max-width: 860px) {
+      .grid-2, .grid-3, .grid-4, .rule-grid { grid-template-columns: 1fr; }
+      .shell { padding: 16px; }
+      .title { font-size: 28px; }
+    }
   </style>
 </head>
 <body>
-<div class="wrap">
-  <div class="hero">
-    <div>
-      <div class="title">FRP 客户端管理</div>
-      <div class="sub">只管理本机 frpc，直接读写真实配置：<span class="mono">/opt/frp/frpc.toml</span></div>
-    </div>
-    <div class="top-actions">
-      <button class="ghost" onclick="refreshAll()">刷新状态</button>
-      <button class="ghost" onclick="loadConfig()">重载配置</button>
-    </div>
-  </div>
-
-  <div class="grid">
-    <div class="card">
-      <h2>FRPS 连接</h2>
-      <div class="row">
-        <div><label>服务端地址</label><input id="serverAddr" /></div>
-        <div><label>服务端端口</label><input id="serverPort" type="number" /></div>
+  <div class="shell">
+    <div class="hero">
+      <div class="hero-card">
+        <div class="eyebrow">FRP Client · Lite Manager</div>
+        <div class="title">更顺手的 FRPC 管理页</div>
+        <div class="sub">
+          直接维护 <span class="mono">/opt/frp/frpc.toml</span>。这版重点优化了：<b>规则显示</b>、<b>多规则编辑</b>、<b>批量管理</b>、<b>部署打包一致性</b>。
+        </div>
+        <div class="hero-bottom">
+          <div class="metric"><div class="metric-label">配置文件</div><div class="metric-value mono">/opt/frp/frpc.toml</div></div>
+          <div class="metric"><div class="metric-label">管理服务</div><div class="metric-value mono">frpc-lite-manager.service</div></div>
+          <div class="metric"><div class="metric-label">受管服务</div><div class="metric-value mono">frpc.service</div></div>
+        </div>
       </div>
-      <div class="row">
-        <div><label>Token</label><input id="token" /></div>
+      <div class="side-card">
         <div>
-          <label>TLS</label>
-          <select id="tlsEnable">
-            <option value="true">开启</option>
-            <option value="false">关闭</option>
-          </select>
+          <div class="section-title">运行状态</div>
+          <div class="section-desc">当前 frpc 状态、配置和刷新时间</div>
+        </div>
+        <div class="status-list" id="statusPills"></div>
+        <div class="top-actions">
+          <button class="btn-soft" onclick="refreshAll()">刷新全部</button>
+          <button class="btn-soft" onclick="loadConfig()">重载配置</button>
+          <button class="btn-primary" onclick="restartService()">保存并重启</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="layout">
+      <div class="section">
+        <div class="section-head">
+          <div>
+            <div class="section-title">FRPS 连接设置</div>
+            <div class="section-desc">先配连接，再统一管理所有转发规则。</div>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field"><label>服务端地址</label><input id="serverAddr" placeholder="例如 frps.example.com" /></div>
+          <div class="field"><label>服务端端口</label><input id="serverPort" type="number" placeholder="例如 7000" /></div>
+        </div>
+        <div class="grid-2" style="margin-top:12px;">
+          <div class="field"><label>Token</label><input id="token" placeholder="输入 auth token" /></div>
+          <div class="field"><label>TLS</label>
+            <select id="tlsEnable">
+              <option value="true">开启</option>
+              <option value="false">关闭</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="section-head" style="margin-top:26px; margin-bottom:10px;">
+          <div>
+            <div class="section-title">转发规则</div>
+            <div class="section-desc">支持卡片/表格视图、批量操作、导入导出。</div>
+          </div>
+          <div class="action-row">
+            <button class="btn-soft" onclick="setViewMode('cards')">卡片视图</button>
+            <button class="btn-soft" onclick="setViewMode('table')">表格视图</button>
+            <button class="btn-soft" onclick="duplicateSelected()">复制选中</button>
+            <button class="btn-warn" onclick="deleteSelected()">删除选中</button>
+            <button class="btn-soft" onclick="sortRules()">按名称排序</button>
+            <button class="btn-soft" onclick="exportRules()">导出 JSON</button>
+            <button class="btn-soft" onclick="document.getElementById('importFile').click()">导入 JSON</button>
+            <button class="btn-primary" onclick="addProxy()">+ 新增规则</button>
+            <input id="importFile" type="file" accept="application/json" class="hidden" onchange="importRules(event)" />
+          </div>
+        </div>
+
+        <div class="rule-toolbar">
+          <input id="searchInput" class="search" placeholder="按名称 / 协议 / 端口 / 域名筛选规则" oninput="renderRules()" />
+          <label style="display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;">
+            <input type="checkbox" id="checkAll" style="width:auto;" onchange="toggleCheckAll(this.checked)" /> 全选当前结果
+          </label>
+          <div class="summary" id="ruleSummary">共 0 条规则</div>
+        </div>
+
+        <div id="rules" class="rules"></div>
+
+        <div class="editor-actions" style="margin-top:18px;">
+          <button class="btn-primary" onclick="saveConfig()">保存配置</button>
+          <button class="btn-soft" onclick="loadConfig()">放弃修改并重载</button>
         </div>
       </div>
 
-      <div style="margin-top:18px;display:flex;justify-content:space-between;align-items:center;">
-        <h2 style="margin:0;">转发规则</h2>
-        <button class="ghost" onclick="addProxy()">+ 新增规则</button>
-      </div>
-      <div id="proxies"></div>
+      <div style="display:grid; gap:18px;">
+        <div class="section">
+          <div class="section-head">
+            <div>
+              <div class="section-title">当前 TOML</div>
+              <div class="section-desc">保存后自动刷新，方便你肉眼核对。</div>
+            </div>
+          </div>
+          <textarea id="tomlView" readonly></textarea>
+        </div>
 
-      <div class="btns">
-        <button class="primary" onclick="saveConfig()">保存配置</button>
-        <button class="ghost" onclick="restartService()">保存并重启 frpc</button>
-      </div>
-      <div class="footer-note">说明：TCP 填远端端口；HTTP/HTTPS 填域名（多个域名可逗号分隔）。</div>
-    </div>
-
-    <div>
-      <div class="card" style="margin-bottom:16px;">
-        <h2>运行状态</h2>
-        <div class="status" id="statusPills"></div>
-        <div class="footer-note" id="statusHint"></div>
-      </div>
-
-      <div class="card" style="margin-bottom:16px;">
-        <h2>当前 TOML</h2>
-        <textarea id="tomlView" readonly></textarea>
-      </div>
-
-      <div class="card">
-        <h2>最近日志</h2>
-        <div class="logbox" id="logView">加载中...</div>
+        <div class="section">
+          <div class="section-head">
+            <div>
+              <div class="section-title">最近日志</div>
+              <div class="section-desc">从 journalctl 抓取 frpc 最近日志。</div>
+            </div>
+          </div>
+          <div class="logbox" id="logView">加载中...</div>
+        </div>
       </div>
     </div>
   </div>
-</div>
 
-<script>
-function proxyTemplate(p={}) {
-  return `
-  <div class="proxy">
-    <div class="proxy-head">
-      <strong>${p.name || '新规则'}</strong>
-      <button class="danger" onclick="this.closest('.proxy').remove()">删除</button>
-    </div>
-    <div class="row3">
-      <div><label>名称</label><input data-k="name" value="${p.name||''}" /></div>
-      <div><label>协议</label>
-        <select data-k="type">
-          <option value="tcp" ${p.type==='tcp'?'selected':''}>tcp</option>
-          <option value="http" ${p.type==='http'?'selected':''}>http</option>
-          <option value="https" ${p.type==='https'?'selected':''}>https</option>
-        </select>
-      </div>
-      <div><label>本地地址</label><input data-k="localIP" value="${p.localIP||'127.0.0.1'}" /></div>
-    </div>
-    <div class="row3">
-      <div><label>本地端口</label><input data-k="localPort" type="number" value="${p.localPort||''}" /></div>
-      <div><label>远端端口（TCP）</label><input data-k="remotePort" type="number" value="${p.remotePort||''}" /></div>
-      <div><label>域名（HTTP/HTTPS）</label><input data-k="customDomains" value="${(p.customDomains||[]).join(',')}" /></div>
-    </div>
-  </div>`;
-}
+  <div id="toast" class="toast"></div>
 
-function addProxy(p={}) {
-  document.getElementById('proxies').insertAdjacentHTML('beforeend', proxyTemplate(p));
-}
+  <script>
+    let proxies = [];
+    let viewMode = localStorage.getItem('frpc-view-mode') || 'cards';
 
-async function loadConfig() {
-  const res = await fetch('/api/config');
-  const data = await res.json();
-  document.getElementById('serverAddr').value = data.server.serverAddr || '';
-  document.getElementById('serverPort').value = data.server.serverPort || '';
-  document.getElementById('token').value = data.server.token || '';
-  document.getElementById('tlsEnable').value = String(data.server.tlsEnable);
-  document.getElementById('tomlView').value = data.toml || '';
-  const wrap = document.getElementById('proxies');
-  wrap.innerHTML = '';
-  (data.proxies || []).forEach(addProxy);
-  if ((data.proxies || []).length === 0) addProxy();
-}
+    function showToast(message, type='success') {
+      const el = document.getElementById('toast');
+      el.textContent = message;
+      el.className = `toast show ${type}`;
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => { el.className = 'toast'; }, 2600);
+    }
 
-function collectConfig() {
-  const proxies = [...document.querySelectorAll('.proxy')].map(el => {
-    const obj = {};
-    el.querySelectorAll('[data-k]').forEach(i => obj[i.dataset.k] = i.value);
-    obj.localPort = obj.localPort ? Number(obj.localPort) : null;
-    obj.remotePort = obj.remotePort ? Number(obj.remotePort) : null;
-    obj.customDomains = obj.customDomains ? obj.customDomains.split(',').map(s=>s.trim()).filter(Boolean) : [];
-    return obj;
-  }).filter(p => p.name && p.type && p.localIP && p.localPort);
-  return {
-    server: {
-      serverAddr: document.getElementById('serverAddr').value.trim(),
-      serverPort: Number(document.getElementById('serverPort').value),
-      token: document.getElementById('token').value,
-      tlsEnable: document.getElementById('tlsEnable').value === 'true',
-    },
-    proxies,
-  };
-}
+    function uid() {
+      try {
+        if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+      } catch (e) {}
+      return 'rule-' + Date.now() + '-' + Math.random().toString(16).slice(2);
+    }
 
-async function saveConfig() {
-  const res = await fetch('/api/config', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(collectConfig())});
-  const data = await res.json();
-  alert(data.message || (data.ok ? '保存成功' : '保存失败'));
-  await refreshAll();
-}
+    function escapeHtml(str='') {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
 
-async function restartService() {
-  const cfg = collectConfig();
-  let res = await fetch('/api/config', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(cfg)});
-  let data = await res.json();
-  if (!data.ok) return alert(data.message || '保存失败');
-  res = await fetch('/api/restart', {method:'POST'});
-  data = await res.json();
-  alert(data.message || (data.ok ? '已重启' : '重启失败'));
-  await refreshAll();
-}
+    function routeSummary(p) {
+      if (p.type === 'tcp') {
+        return `<span class="mono">${escapeHtml(p.localIP || '127.0.0.1')}:${escapeHtml(p.localPort || '')}</span> → <span class="mono">remote:${escapeHtml(p.remotePort || '')}</span>`;
+      }
+      const domains = (p.customDomains || []).join(', ') || '未填写域名';
+      return `<span class="mono">${escapeHtml(p.localIP || '127.0.0.1')}:${escapeHtml(p.localPort || '')}</span> → <span class="mono">${escapeHtml(domains)}</span>`;
+    }
 
-async function loadStatus() {
-  const res = await fetch('/api/status');
-  const data = await res.json();
-  document.getElementById('statusPills').innerHTML = `
-    <div class="pill">服务：<strong class="${data.active ? 'ok' : 'warn'}">${data.active ? '运行中' : '未运行'}</strong></div>
-    <div class="pill">开机启动：<strong>${data.enabled ? '已启用' : '未启用'}</strong></div>
-    <div class="pill">最近更新时间：<strong>${data.checked_at}</strong></div>`;
-  document.getElementById('statusHint').textContent = data.summary || '';
-}
+    function normalizeProxy(p={}) {
+      return {
+        _id: p._id || uid(),
+        selected: !!p.selected,
+        name: p.name || '',
+        type: p.type || 'tcp',
+        localIP: p.localIP || '127.0.0.1',
+        localPort: p.localPort || '',
+        remotePort: p.remotePort || '',
+        customDomains: Array.isArray(p.customDomains) ? p.customDomains : [],
+      };
+    }
 
-async function loadLogs() {
-  const res = await fetch('/api/logs');
-  const data = await res.json();
-  document.getElementById('logView').textContent = data.logs || '';
-}
+    function setViewMode(mode) {
+      viewMode = mode;
+      localStorage.setItem('frpc-view-mode', mode);
+      renderRules();
+    }
 
-async function refreshAll() {
-  await Promise.all([loadConfig(), loadStatus(), loadLogs()]);
-}
+    function addProxy(p={}) {
+      proxies.unshift(normalizeProxy(p));
+      renderRules();
+    }
 
-refreshAll();
-</script>
+    function updateProxy(id, key, value) {
+      const item = proxies.find(p => p._id === id);
+      if (!item) return;
+      if (key === 'localPort' || key === 'remotePort') {
+        item[key] = value === '' ? '' : Number(value);
+      } else if (key === 'customDomains') {
+        item.customDomains = value.split(',').map(s => s.trim()).filter(Boolean);
+      } else if (key === 'selected') {
+        item.selected = !!value;
+      } else {
+        item[key] = value;
+      }
+      renderRules(false);
+    }
+
+    function removeProxy(id) {
+      proxies = proxies.filter(p => p._id !== id);
+      renderRules();
+    }
+
+    function duplicateSelected() {
+      const picked = proxies.filter(p => p.selected);
+      if (!picked.length) return showToast('先勾选至少一条规则', 'error');
+      const copies = picked.map(p => normalizeProxy({ ...p, selected: false, name: p.name ? `${p.name}-copy` : 'rule-copy' }));
+      proxies = [...copies, ...proxies];
+      renderRules();
+      showToast(`已复制 ${copies.length} 条规则`);
+    }
+
+    function deleteSelected() {
+      const count = proxies.filter(p => p.selected).length;
+      if (!count) return showToast('先勾选至少一条规则', 'error');
+      if (!confirm(`确认删除选中的 ${count} 条规则？`)) return;
+      proxies = proxies.filter(p => !p.selected);
+      renderRules();
+      showToast(`已删除 ${count} 条规则`);
+    }
+
+    function sortRules() {
+      proxies.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'zh-Hans-CN'));
+      renderRules();
+      showToast('已按名称排序');
+    }
+
+    function exportRules() {
+      const data = { exportedAt: new Date().toISOString(), proxies: proxies.map(({_id, selected, ...rest}) => rest) };
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'frpc-rules.json';
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('已导出规则 JSON');
+    }
+
+    function importRules(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          const list = Array.isArray(parsed) ? parsed : (parsed.proxies || []);
+          if (!Array.isArray(list)) throw new Error('格式不正确');
+          proxies = list.map(normalizeProxy);
+          renderRules();
+          showToast(`已导入 ${proxies.length} 条规则`);
+        } catch (e) {
+          showToast('导入失败：JSON 格式不正确', 'error');
+        } finally {
+          event.target.value = '';
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function filteredRules() {
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+      if (!q) return proxies;
+      return proxies.filter(p => {
+        const bag = [p.name, p.type, p.localIP, p.localPort, p.remotePort, ...(p.customDomains || [])].join(' ').toLowerCase();
+        return bag.includes(q);
+      });
+    }
+
+    function toggleCheckAll(checked) {
+      filteredRules().forEach(p => p.selected = checked);
+      renderRules(false);
+    }
+
+    function prefillClone(id) {
+      const item = proxies.find(p => p._id === id);
+      if (!item) return;
+      addProxy({ ...item, selected: false, name: item.name ? `${item.name}-copy` : 'rule-copy' });
+      showToast('已克隆规则');
+    }
+
+    function renderCards(list) {
+      return list.map(p => {
+        const domains = (p.customDomains || []).join(',');
+        const typeClass = ['tcp','http','https'].includes(p.type) ? p.type : 'tcp';
+        return `
+          <div class="rule-card">
+            <div class="rule-top">
+              <div>
+                <div class="rule-name-row">
+                  <input type="checkbox" ${p.selected ? 'checked' : ''} onchange="updateProxy('${p._id}','selected', this.checked)" style="width:auto; margin:0 4px 0 0;" />
+                  <span class="tag ${typeClass}">${escapeHtml(p.type.toUpperCase())}</span>
+                  <strong>${escapeHtml(p.name || '未命名规则')}</strong>
+                </div>
+                <div class="route-line">${routeSummary(p)}</div>
+              </div>
+              <div class="rule-actions">
+                <button class="btn-soft" onclick="prefillClone('${p._id}')">克隆</button>
+                <button class="btn-danger" onclick="removeProxy('${p._id}')">删除</button>
+              </div>
+            </div>
+            <div class="rule-grid">
+              <div class="field"><label>名称</label><input value="${escapeHtml(p.name)}" oninput="updateProxy('${p._id}','name', this.value)" /></div>
+              <div class="field"><label>协议</label>
+                <select onchange="updateProxy('${p._id}','type', this.value)">
+                  <option value="tcp" ${p.type === 'tcp' ? 'selected' : ''}>tcp</option>
+                  <option value="http" ${p.type === 'http' ? 'selected' : ''}>http</option>
+                  <option value="https" ${p.type === 'https' ? 'selected' : ''}>https</option>
+                </select>
+              </div>
+              <div class="field"><label>本地地址</label><input value="${escapeHtml(p.localIP)}" oninput="updateProxy('${p._id}','localIP', this.value)" /></div>
+              <div class="field"><label>本地端口</label><input type="number" value="${escapeHtml(p.localPort)}" oninput="updateProxy('${p._id}','localPort', this.value)" /></div>
+              <div class="field">
+                <label>${p.type === 'tcp' ? '远端端口' : '域名（逗号分隔）'}</label>
+                ${p.type === 'tcp'
+                  ? `<input type="number" value="${escapeHtml(p.remotePort)}" oninput="updateProxy('${p._id}','remotePort', this.value)" />`
+                  : `<input value="${escapeHtml(domains)}" oninput="updateProxy('${p._id}','customDomains', this.value)" placeholder="例如 a.example.com,b.example.com" />`
+                }
+              </div>
+              <div class="mini">
+                <div class="mini-label">显示摘要</div>
+                <div class="mini-value">${p.type === 'tcp' ? `远端端口 ${escapeHtml(p.remotePort || '未填')}` : escapeHtml((p.customDomains || []).join(', ') || '未填域名')}</div>
+              </div>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    function renderTable(list) {
+      return `
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>选择</th><th>名称</th><th>协议</th><th>本地地址</th><th>本地端口</th><th>目标</th><th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${list.map(p => `
+                <tr>
+                  <td><input type="checkbox" ${p.selected ? 'checked' : ''} onchange="updateProxy('${p._id}','selected', this.checked)" style="width:auto;" /></td>
+                  <td><input value="${escapeHtml(p.name)}" oninput="updateProxy('${p._id}','name', this.value)" /></td>
+                  <td>
+                    <select onchange="updateProxy('${p._id}','type', this.value)">
+                      <option value="tcp" ${p.type === 'tcp' ? 'selected' : ''}>tcp</option>
+                      <option value="http" ${p.type === 'http' ? 'selected' : ''}>http</option>
+                      <option value="https" ${p.type === 'https' ? 'selected' : ''}>https</option>
+                    </select>
+                  </td>
+                  <td><input value="${escapeHtml(p.localIP)}" oninput="updateProxy('${p._id}','localIP', this.value)" /></td>
+                  <td><input type="number" value="${escapeHtml(p.localPort)}" oninput="updateProxy('${p._id}','localPort', this.value)" /></td>
+                  <td>
+                    ${p.type === 'tcp'
+                      ? `<input type="number" value="${escapeHtml(p.remotePort)}" oninput="updateProxy('${p._id}','remotePort', this.value)" placeholder="远端端口" />`
+                      : `<input value="${escapeHtml((p.customDomains || []).join(','))}" oninput="updateProxy('${p._id}','customDomains', this.value)" placeholder="域名，逗号分隔" />`
+                    }
+                  </td>
+                  <td>
+                    <div style="display:flex;gap:8px;">
+                      <button class="btn-soft" onclick="prefillClone('${p._id}')">克隆</button>
+                      <button class="btn-danger" onclick="removeProxy('${p._id}')">删</button>
+                    </div>
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>`;
+    }
+
+    function renderRules(updateCheckAll=true) {
+      const list = filteredRules();
+      const wrap = document.getElementById('rules');
+      document.getElementById('ruleSummary').textContent = `共 ${proxies.length} 条规则，当前显示 ${list.length} 条，已选 ${proxies.filter(p => p.selected).length} 条`;
+      if (updateCheckAll) {
+        const allChecked = list.length > 0 && list.every(p => p.selected);
+        document.getElementById('checkAll').checked = allChecked;
+      }
+      if (!list.length) {
+        wrap.innerHTML = '<div class="empty">没有匹配的规则。你可以新增规则，或调整筛选关键词。</div>';
+        return;
+      }
+      wrap.innerHTML = viewMode === 'table' ? renderTable(list) : renderCards(list);
+    }
+
+    function collectConfig() {
+      const list = proxies.map(p => ({
+        name: String(p.name || '').trim(),
+        type: p.type,
+        localIP: String(p.localIP || '127.0.0.1').trim(),
+        localPort: p.localPort === '' ? null : Number(p.localPort),
+        remotePort: p.remotePort === '' ? null : Number(p.remotePort),
+        customDomains: (p.customDomains || []).map(s => s.trim()).filter(Boolean)
+      })).filter(p => p.name && p.type && p.localIP && p.localPort);
+
+      return {
+        server: {
+          serverAddr: document.getElementById('serverAddr').value.trim(),
+          serverPort: Number(document.getElementById('serverPort').value),
+          token: document.getElementById('token').value,
+          tlsEnable: document.getElementById('tlsEnable').value === 'true',
+        },
+        proxies: list,
+      };
+    }
+
+    async function loadConfig() {
+      const res = await fetch('/api/config');
+      const data = await res.json();
+      document.getElementById('serverAddr').value = data.server.serverAddr || '';
+      document.getElementById('serverPort').value = data.server.serverPort || '';
+      document.getElementById('token').value = data.server.token || '';
+      document.getElementById('tlsEnable').value = String(data.server.tlsEnable);
+      document.getElementById('tomlView').value = data.toml || '';
+      proxies = (data.proxies || []).map(normalizeProxy);
+      if (!proxies.length) proxies = [normalizeProxy()];
+      renderRules();
+    }
+
+    async function saveConfig() {
+      const res = await fetch('/api/config', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(collectConfig())
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) return showToast(data.message || '保存失败', 'error');
+      showToast(data.message || '配置已保存');
+      await refreshAll();
+    }
+
+    async function restartService() {
+      const saveRes = await fetch('/api/config', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(collectConfig())
+      });
+      const saveData = await saveRes.json();
+      if (!saveRes.ok || !saveData.ok) return showToast(saveData.message || '保存失败', 'error');
+      const res = await fetch('/api/restart', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok || !data.ok) return showToast(data.message || '重启失败', 'error');
+      showToast(data.message || 'frpc 已重启');
+      await refreshAll();
+    }
+
+    async function loadStatus() {
+      const res = await fetch('/api/status');
+      const data = await res.json();
+      document.getElementById('statusPills').innerHTML = `
+        <div class="status-pill"><span>服务状态</span><b class="${data.active ? 'ok' : 'warn'}">${data.active ? '运行中' : '未运行'}</b></div>
+        <div class="status-pill"><span>开机启动</span><b>${data.enabled ? '已启用' : '未启用'}</b></div>
+        <div class="status-pill"><span>最近检查</span><b>${escapeHtml(data.checked_at)}</b></div>
+        <div class="status-pill"><span>状态摘要</span><b style="font-weight:600; color:#d5e3ff; max-width: 66%; text-align:right;">${escapeHtml(data.summary || '暂无')}</b></div>`;
+    }
+
+    async function loadLogs() {
+      const res = await fetch('/api/logs');
+      const data = await res.json();
+      document.getElementById('logView').textContent = data.logs || '';
+    }
+
+    async function refreshAll() {
+      await Promise.all([loadConfig(), loadStatus(), loadLogs()]);
+    }
+
+    refreshAll().catch(err => {
+      console.error(err);
+      showToast('页面初始化失败，请刷新后重试', 'error');
+    });
+  </script>
 </body>
 </html>'''
 
@@ -292,6 +711,7 @@ def save_config_api():
         return jsonify({'ok': False, 'message': 'FRPS 地址/端口/token 不能为空'}), 400
     try:
         text = build_toml(server, proxies)
+        CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
         CONFIG_PATH.write_text(text, encoding='utf-8')
         return jsonify({'ok': True, 'message': '配置已保存', 'toml': text})
     except Exception as e:
@@ -326,7 +746,7 @@ def status_api():
 
 @APP.get('/api/logs')
 def logs_api():
-    _, out, err = run_cmd(['journalctl', '-u', SERVICE_NAME, '--no-pager', '-n', '80'])
+    _, out, err = run_cmd(['journalctl', '-u', SERVICE_NAME, '--no-pager', '-n', '120'])
     return jsonify({'logs': out or err})
 
 

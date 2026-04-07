@@ -1,0 +1,16 @@
+[Unit]
+Description=FRPC Lite Manager
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/frpc-lite-manager
+ExecStart=/opt/frpc-lite-manager/.venv/bin/python /opt/frpc-lite-manager/app.py
+Restart=always
+RestartSec=3
+User=root
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target
