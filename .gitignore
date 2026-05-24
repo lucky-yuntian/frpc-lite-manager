@@ -1,6 +1,11 @@
 .venv/
 __pycache__/
+node_modules/
+output/
 *.pyc
 *.pyo
 *.log
 .env
+.local/
+bin/
+obj/

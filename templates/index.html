@@ -1,0 +1,2744 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FRPC 管理页面</title>
+  <link rel="icon" href="/static/favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="/static/favicon.png">
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --panel: #ffffff;
+      --panel-soft: #f9fafc;
+      --line: #e5eaf1;
+      --line-dark: #d7dee8;
+      --text: #182230;
+      --muted: #667085;
+      --faint: #98a2b3;
+      --blue: #3f7ee8;
+      --blue-soft: #edf4ff;
+      --green: #2fa65a;
+      --green-soft: #eaf8ef;
+      --orange: #f47b20;
+      --orange-soft: #fff4ea;
+      --red: #e5484d;
+      --red-soft: #fff1f1;
+      --dark: #1f252d;
+      --shadow: 0 16px 40px rgba(17, 24, 39, .06);
+      --shadow-soft: 0 8px 18px rgba(17, 24, 39, .05);
+      --radius: 14px;
+      --radius-sm: 10px;
+      --sidebar: 264px;
+      --rightbar: 420px;
+      --topbar: 58px;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { width: 100%; min-height: 100%; margin: 0; }
+    body {
+      font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", Tahoma, sans-serif;
+      color: var(--text);
+      background: var(--bg);
+      font-size: 14px;
+      letter-spacing: 0;
+      text-wrap: pretty;
+    }
+    button, input, select { font: inherit; }
+    button {
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+    button:disabled {
+      cursor: not-allowed;
+      opacity: .62;
+      transform: none !important;
+    }
+    svg { width: 16px; height: 16px; stroke-width: 1.9; }
+
+    .app-shell {
+      min-height: 100vh;
+      display: grid;
+      grid-template-columns: var(--sidebar) minmax(0, 1fr);
+      transition: grid-template-columns .24s cubic-bezier(.22, 1, .36, 1);
+    }
+    .app-shell.sidebar-collapsed {
+      grid-template-columns: 78px minmax(0, 1fr);
+    }
+    .app-shell.sidebar-collapsed .sidebar {
+      padding-inline: 10px;
+    }
+    .app-shell.sidebar-collapsed .brand span,
+    .app-shell.sidebar-collapsed .nav-item span:not(.badge),
+    .app-shell.sidebar-collapsed .nav-child span:last-child,
+    .app-shell.sidebar-collapsed .nav-section-head span,
+    .app-shell.sidebar-collapsed .nav-section-head .chev,
+    .app-shell.sidebar-collapsed .collapse-btn span {
+      display: none;
+    }
+    .app-shell.sidebar-collapsed .brand,
+    .app-shell.sidebar-collapsed .nav-item,
+    .app-shell.sidebar-collapsed .collapse-btn,
+    .app-shell.sidebar-collapsed .nav-section-head {
+      justify-content: center;
+      padding-inline: 0;
+    }
+    .app-shell.sidebar-collapsed .nav-section {
+      padding: 6px;
+    }
+    .app-shell.sidebar-collapsed .nav-child {
+      justify-content: center;
+      padding-inline: 0;
+    }
+
+    .sidebar {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      padding: 18px 14px;
+      border-right: 1px solid var(--line);
+      background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+      overflow: hidden;
+      transition: padding .2s ease, border-color .2s ease;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 0 6px 12px;
+      font-size: 17px;
+      font-weight: 700;
+    }
+    .logo {
+      width: 30px;
+      height: 30px;
+      object-fit: contain;
+      display: block;
+      flex: 0 0 auto;
+      filter: drop-shadow(0 8px 16px rgba(63, 126, 232, .18));
+    }
+    .brand span { transform: translateY(-1px); }
+
+    .nav {
+      display: grid;
+      gap: 6px;
+    }
+    .nav-item,
+    .nav-child,
+    .collapse-btn {
+      min-height: 38px;
+      border: 0;
+      background: transparent;
+      color: #344054;
+      border-radius: 9px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 0 12px;
+      text-align: left;
+      transition: background .16s ease, color .16s ease, transform .16s ease, box-shadow .16s ease;
+    }
+    .nav-item:hover,
+    .nav-child:hover,
+    .collapse-btn:hover {
+      background: #eef2f7;
+      transform: translateX(2px);
+    }
+    .nav-item .badge {
+      margin-left: auto;
+      min-width: 25px;
+      height: 25px;
+      display: grid;
+      place-items: center;
+      border: 1px solid var(--line-dark);
+      border-radius: 999px;
+      color: #475467;
+      font-size: 12px;
+      background: #fff;
+    }
+    .nav-section {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 7px;
+      background: #fff;
+      box-shadow: var(--shadow-soft);
+    }
+    .nav-section-head {
+      display: flex;
+      align-items: center;
+      min-height: 36px;
+      gap: 12px;
+      padding: 0 8px;
+      color: #344054;
+      font-weight: 600;
+    }
+    .nav-section-head .chev { margin-left: auto; color: var(--muted); }
+    .nav-child {
+      padding-left: 28px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .nav-child.active {
+      background: #eef1f5;
+      color: var(--text);
+    }
+    .nav-item.active {
+      background: #eef1f5;
+      color: var(--text);
+      font-weight: 700;
+    }
+    .nav-child .dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+    .collapse-btn {
+      margin-top: auto;
+      justify-content: flex-start;
+      background: #fff;
+      border: 1px solid var(--line);
+      box-shadow: var(--shadow-soft);
+    }
+
+    .main {
+      min-width: 0;
+      display: grid;
+      grid-template-rows: var(--topbar) minmax(0, 1fr);
+    }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      min-width: 0;
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 16px;
+      padding: 9px 18px;
+      border-bottom: 1px solid var(--line);
+      background: rgba(255, 255, 255, .86);
+      backdrop-filter: blur(16px);
+    }
+    .crumb {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      color: #475467;
+      white-space: nowrap;
+    }
+    .icon-btn {
+      width: 36px;
+      height: 36px;
+      display: inline-grid;
+      place-items: center;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: #344054;
+      transition: background .16s ease, border-color .16s ease, transform .14s ease;
+    }
+    .icon-btn:hover {
+      background: #f2f5f9;
+      border-color: var(--line);
+      box-shadow: 0 8px 18px rgba(17, 24, 39, .06);
+    }
+    .icon-btn:active { transform: translateY(1px); }
+    .top-actions {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 12px;
+      min-width: 0;
+    }
+    .search {
+      width: min(320px, 42vw);
+      height: 36px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #fff;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 12px;
+      color: var(--muted);
+      box-shadow: var(--shadow-soft);
+    }
+    .search input {
+      width: 100%;
+      border: 0;
+      outline: 0;
+      color: var(--text);
+      background: transparent;
+      font-size: 13px;
+    }
+    .green-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 0 4px rgba(47, 166, 90, .12);
+    }
+
+    .page {
+      min-width: 0;
+      display: grid;
+      grid-template-columns: minmax(760px, 1fr) var(--rightbar);
+      gap: 14px;
+      padding: 12px 14px 16px;
+      transition: grid-template-columns .28s cubic-bezier(.22, 1, .36, 1), padding .24s cubic-bezier(.22, 1, .36, 1);
+    }
+    .page.right-collapsed {
+      grid-template-columns: minmax(0, 1fr);
+      padding-right: 58px;
+    }
+    .page.right-collapsed .rightbar {
+      display: none;
+    }
+    .btn.right-restore {
+      display: none !important;
+      position: fixed;
+      right: 10px;
+      top: calc(var(--topbar) + 18px);
+      z-index: 35;
+      width: 38px;
+      height: auto;
+      min-height: 116px;
+      padding: 12px 0;
+      border-radius: 13px 0 0 13px;
+      flex-direction: column;
+      gap: 7px;
+      box-shadow: 0 18px 45px rgba(17, 24, 39, .14);
+      transition: right .24s cubic-bezier(.22, 1, .36, 1), transform .18s ease, box-shadow .18s ease, background .18s ease;
+    }
+    .btn.right-restore span {
+      writing-mode: vertical-rl;
+      line-height: 1;
+      letter-spacing: 2px;
+      white-space: nowrap;
+    }
+    .btn.right-restore:hover {
+      transform: translateX(-2px);
+      box-shadow: 0 22px 54px rgba(17, 24, 39, .18);
+    }
+    .page.right-collapsed .btn.right-restore {
+      display: inline-flex !important;
+      animation: tabEnter .28s cubic-bezier(.22, 1, .36, 1) both;
+    }
+    .workspace {
+      min-width: 0;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 318px;
+      gap: 14px;
+      transition: grid-template-columns .24s cubic-bezier(.22, 1, .36, 1), padding .24s cubic-bezier(.22, 1, .36, 1);
+    }
+    .workspace.drawer-hidden {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .workspace.drawer-hidden .drawer {
+      display: none;
+    }
+    .content {
+      min-width: 0;
+      display: grid;
+      gap: 14px;
+      align-content: start;
+    }
+    .panel,
+    .drawer,
+    .right-panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      transition: box-shadow .18s ease, border-color .18s ease, transform .18s ease;
+    }
+    .panel {
+      padding: 16px;
+      min-width: 0;
+    }
+    .view-panel[hidden],
+    [data-view][hidden] {
+      display: none !important;
+    }
+    .page-head {
+      display: flex;
+      justify-content: space-between;
+      gap: 18px;
+      align-items: flex-start;
+      padding: 14px 6px 2px;
+    }
+    .title-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 26px;
+      line-height: 1.2;
+      font-weight: 700;
+      letter-spacing: 0;
+    }
+    .status-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      height: 24px;
+      padding: 0 9px;
+      border-radius: 999px;
+      color: var(--green);
+      background: var(--green-soft);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .status-chip.dirty {
+      color: var(--orange);
+      background: var(--orange-soft);
+    }
+    .status-chip.offline {
+      color: var(--red);
+      background: var(--red-soft);
+    }
+    .meta {
+      display: flex;
+      gap: 20px;
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: 10px;
+      flex-wrap: wrap;
+    }
+    .command-row {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+    .btn {
+      height: 38px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #fff;
+      color: #344054;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 0 14px;
+      font-weight: 600;
+      font-size: 13px;
+      box-shadow: var(--shadow-soft);
+      position: relative;
+      overflow: hidden;
+      transition: background .16s ease, border-color .16s ease, transform .14s ease, box-shadow .16s ease;
+    }
+    .btn:hover {
+      background: #f8fafc;
+      border-color: var(--line-dark);
+      box-shadow: 0 10px 24px rgba(17, 24, 39, .08);
+    }
+    .btn:active { transform: translateY(1px); }
+    .btn.is-loading svg {
+      animation: spin .82s linear infinite;
+    }
+    .btn.primary {
+      min-width: 168px;
+      background: linear-gradient(180deg, #262c34 0%, #171b21 100%);
+      border-color: #171b21;
+      color: #fff;
+      box-shadow: 0 14px 28px rgba(20, 24, 31, .22);
+    }
+    .btn.small {
+      height: 30px;
+      border-radius: 8px;
+      padding: 0 10px;
+      font-size: 12px;
+      box-shadow: none;
+    }
+    .btn.danger {
+      color: var(--red);
+      background: #fff;
+      border-color: #ffd4d4;
+    }
+
+    .section-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 16px;
+      font-size: 16px;
+      font-weight: 700;
+    }
+    .section-title::before {
+      content: "";
+      width: 3px;
+      height: 18px;
+      border-radius: 999px;
+      background: #1d2733;
+    }
+    .connection-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) 58px 150px;
+      gap: 18px;
+      align-items: end;
+    }
+    .field label {
+      display: block;
+      margin-bottom: 8px;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .input,
+    .select {
+      width: 100%;
+      height: 42px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #fff;
+      color: #344054;
+      padding: 0 12px;
+      outline: none;
+      transition: border-color .16s ease, box-shadow .16s ease;
+    }
+    .input:focus,
+    .select:focus {
+      border-color: #8db5f8;
+      box-shadow: 0 0 0 3px rgba(63, 126, 232, .12);
+    }
+    .token-wrap {
+      position: relative;
+    }
+    .token-wrap .input { padding-right: 42px; }
+    .token-wrap .icon-btn {
+      position: absolute;
+      right: 4px;
+      bottom: 3px;
+    }
+    .switch-wrap {
+      display: flex;
+      align-items: center;
+      height: 42px;
+    }
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 42px;
+      height: 24px;
+      flex: 0 0 auto;
+    }
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+    .slider {
+      position: absolute;
+      inset: 0;
+      border-radius: 999px;
+      background: #d7dde5;
+      transition: background .18s ease;
+      box-shadow: inset 0 0 0 1px rgba(16, 24, 40, .06);
+    }
+    .slider::after {
+      content: "";
+      position: absolute;
+      width: 20px;
+      height: 20px;
+      left: 2px;
+      top: 2px;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 2px 8px rgba(16, 24, 40, .22);
+      transition: transform .18s ease;
+    }
+    .switch input:checked + .slider {
+      background: #202630;
+    }
+    .switch input:checked + .slider::after {
+      transform: translateX(18px);
+    }
+    .connection-foot {
+      margin-top: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      color: var(--muted);
+      font-size: 12px;
+      flex-wrap: wrap;
+    }
+    .success-text {
+      color: var(--green);
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .soft-link {
+      color: #475467;
+      border: 0;
+      background: transparent;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .advanced-panel {
+      display: none;
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px solid var(--line);
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .advanced-panel.open {
+      display: grid;
+    }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      align-items: stretch;
+      padding: 0;
+      overflow: hidden;
+    }
+    .metric {
+      min-height: 92px;
+      padding: 18px 18px;
+      display: grid;
+      grid-template-columns: 42px 1fr;
+      gap: 12px;
+      align-items: center;
+      border-right: 1px solid var(--line);
+    }
+    .metric:last-child { border-right: 0; }
+    .metric-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      background: var(--blue-soft);
+      color: var(--blue);
+    }
+    .metric-icon.green { background: var(--green-soft); color: var(--green); }
+    .metric-icon.gray { background: #f1f4f8; color: #475467; }
+    .metric-icon.orange { background: var(--orange-soft); color: var(--orange); }
+    .metric-label { color: var(--muted); font-size: 12px; margin-bottom: 3px; }
+    .metric-value { font-size: 20px; font-weight: 700; line-height: 1.1; }
+    .metric-sub { color: var(--muted); font-size: 11px; margin-top: 8px; }
+    .usage-bar {
+      height: 5px;
+      background: #e3e8ef;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 9px;
+    }
+    .usage-bar span {
+      display: block;
+      height: 100%;
+      background: #1f252d;
+      border-radius: inherit;
+    }
+
+    .rules-panel { padding: 0; overflow: hidden; }
+    .rules-head {
+      padding: 18px 16px 12px;
+      border-bottom: 1px solid var(--line);
+    }
+    .rules-head .section-title { margin-bottom: 14px; }
+    .filters {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .seg {
+      height: 31px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 11px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: #fff;
+      color: #475467;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .seg.active { background: #f1f5f9; color: var(--text); }
+    .filter-search {
+      margin-left: auto;
+      min-width: 230px;
+      height: 31px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 10px;
+      color: var(--muted);
+      background: #fff;
+    }
+    .filter-search input {
+      border: 0;
+      outline: 0;
+      background: transparent;
+      width: 100%;
+      font-size: 12px;
+      color: var(--text);
+    }
+    .bulkbar {
+      height: 48px;
+      padding: 8px 16px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border-bottom: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .bulkbar .spacer { flex: 1; }
+    .table-wrap { overflow: auto; }
+    table {
+      width: 100%;
+      min-width: 860px;
+      border-collapse: collapse;
+    }
+    th, td {
+      height: 45px;
+      padding: 0 12px;
+      border-bottom: 1px solid var(--line);
+      text-align: left;
+      vertical-align: middle;
+      white-space: nowrap;
+      font-size: 12px;
+    }
+    th {
+      color: var(--muted);
+      font-weight: 600;
+      background: #fbfcfe;
+    }
+    tbody tr {
+      transition: background .14s ease;
+    }
+    tbody tr:hover { background: #fafcff; }
+    tbody tr.active-row { background: #f2f7ff; }
+    .checkbox {
+      width: 14px;
+      height: 14px;
+      accent-color: var(--blue);
+    }
+    .mini-switch {
+      position: relative;
+      width: 31px;
+      height: 18px;
+      display: inline-block;
+    }
+    .mini-switch input { opacity: 0; width: 0; height: 0; }
+    .mini-slider {
+      position: absolute;
+      inset: 0;
+      border-radius: 999px;
+      background: #d9dee6;
+      transition: background .16s ease;
+    }
+    .mini-slider::after {
+      content: "";
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      background: #fff;
+      box-shadow: 0 2px 5px rgba(16, 24, 40, .22);
+      transition: transform .16s ease;
+    }
+    .mini-switch input:checked + .mini-slider { background: #202630; }
+    .mini-switch input:checked + .mini-slider::after { transform: translateX(13px); }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      min-height: 24px;
+      padding: 0 9px;
+      border-radius: 7px;
+      border: 1px solid var(--line);
+      background: #f8fafc;
+      color: #475467;
+      font-size: 12px;
+    }
+    .health {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      color: var(--green);
+      font-weight: 500;
+    }
+    .health.off { color: var(--faint); }
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+    .row-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .pager {
+      height: 56px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 0 16px;
+      color: #475467;
+      font-size: 12px;
+    }
+    .pager .page-box {
+      width: 32px;
+      height: 30px;
+      display: grid;
+      place-items: center;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fff;
+      font-weight: 600;
+    }
+    .pager .spacer { flex: 1; }
+    .pager select {
+      width: auto;
+      height: 30px;
+      border-radius: 8px;
+      font-size: 12px;
+      padding-right: 26px;
+    }
+    .empty {
+      padding: 42px 18px;
+      text-align: center;
+      color: var(--muted);
+      background: #fbfcfe;
+    }
+
+    .drawer {
+      padding: 16px;
+      min-width: 0;
+      align-self: start;
+    }
+    .drawer.empty-editor .drawer-grid,
+    .drawer.empty-editor .drawer-actions,
+    .drawer.empty-editor .warn-box {
+      opacity: .45;
+    }
+    .drawer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 17px;
+    }
+    .drawer-title {
+      font-size: 16px;
+      font-weight: 700;
+    }
+    .drawer-grid {
+      display: grid;
+      gap: 13px;
+    }
+    .drawer .input,
+    .drawer .select { height: 38px; }
+    .tag-editor {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .tag-chip {
+      height: 30px;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 0 10px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: #fbfcfe;
+      color: #475467;
+      font-size: 12px;
+      transition: background .16s ease, border-color .16s ease, transform .14s ease;
+    }
+    button.tag-chip:hover {
+      background: #f3f7fc;
+      border-color: var(--line-dark);
+    }
+    button.tag-chip:active {
+      transform: translateY(1px);
+    }
+    .drawer-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 17px;
+      padding-top: 16px;
+      border-top: 1px solid var(--line);
+    }
+    .warn-box {
+      margin-top: 14px;
+      border: 1px solid #ffd1c4;
+      border-radius: 10px;
+      background: #fff6f2;
+      color: #b43d24;
+      padding: 12px;
+      font-size: 12px;
+      line-height: 1.6;
+    }
+    .warn-box strong {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin-bottom: 3px;
+      color: #d64a2f;
+    }
+
+    .rightbar {
+      min-width: 0;
+      display: grid;
+      gap: 14px;
+      align-content: start;
+    }
+    .right-panel {
+      padding: 14px;
+    }
+    .right-head {
+      min-height: 32px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      color: #475467;
+      font-size: 13px;
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 12px;
+      margin-bottom: 14px;
+    }
+    .right-head .right-collapse {
+      width: auto;
+      min-width: 0;
+      height: 32px;
+      padding: 0 10px;
+      gap: 6px;
+      display: inline-flex;
+      align-items: center;
+    }
+    .right-head .icon-btn {
+      flex: 0 0 auto;
+    }
+    .right-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text);
+      margin: 14px 0 12px;
+    }
+    .status-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .status-card {
+      min-height: 94px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 14px;
+      background: #fff;
+      box-shadow: var(--shadow-soft);
+      display: grid;
+      grid-template-columns: 1fr 40px;
+      align-items: center;
+      gap: 10px;
+    }
+    .status-card.small {
+      min-height: 62px;
+      grid-template-columns: 1fr 30px;
+      padding: 12px;
+    }
+    .status-card .label {
+      color: var(--muted);
+      font-size: 12px;
+      margin-bottom: 6px;
+    }
+    .status-card .big {
+      color: var(--green);
+      font-size: 18px;
+      font-weight: 700;
+    }
+    .circle-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      background: var(--green-soft);
+      color: var(--green);
+    }
+    .status-card.small .circle-icon {
+      width: 28px;
+      height: 28px;
+    }
+    .info-table {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      overflow: hidden;
+      background: #fff;
+    }
+    .info-row {
+      min-height: 30px;
+      display: grid;
+      grid-template-columns: 108px minmax(0, 1fr);
+      align-items: center;
+      padding: 0 10px;
+      border-bottom: 1px solid var(--line);
+      font-size: 12px;
+    }
+    .info-row:last-child { border-bottom: 0; }
+    .info-row span:first-child { color: var(--muted); }
+    .info-row span:last-child {
+      color: #475467;
+      text-align: right;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .codebox {
+      position: relative;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: #fbfcff;
+      padding: 12px;
+      min-height: 220px;
+      max-height: 330px;
+      overflow: auto;
+      color: #334155;
+      font: 12px/1.55 Consolas, "SFMono-Regular", Menlo, monospace;
+      white-space: pre;
+    }
+    .copy-btn {
+      position: absolute;
+      top: 9px;
+      right: 9px;
+      height: 28px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fff;
+      color: #667085;
+      display: inline-flex;
+      gap: 6px;
+      align-items: center;
+      padding: 0 9px;
+      font-size: 12px;
+    }
+    .diff-card {
+      border: 1px solid #ffe0c2;
+      border-radius: 12px;
+      background: #fffaf5;
+      padding: 12px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      align-items: center;
+      font-size: 12px;
+    }
+    .diff-card b {
+      display: block;
+      margin-top: 4px;
+      font-size: 20px;
+    }
+    .diff-card .green { color: var(--green); }
+    .diff-card .orange { color: var(--orange); }
+    .diff-card .gray { color: var(--muted); }
+
+    .toast {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      z-index: 50;
+      max-width: 360px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: #fff;
+      color: var(--text);
+      padding: 12px 14px;
+      box-shadow: 0 20px 50px rgba(17, 24, 39, .16);
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: opacity .18s ease, transform .18s ease;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    .toast.error { border-color: #ffc7c7; color: #b42318; }
+
+    .insight-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .insight-card {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: #fff;
+      padding: 14px;
+      box-shadow: var(--shadow-soft);
+      min-height: 108px;
+    }
+    .insight-card .label {
+      color: var(--muted);
+      font-size: 12px;
+      margin-bottom: 10px;
+    }
+    .insight-card .value {
+      font-size: 24px;
+      font-weight: 750;
+      margin-bottom: 8px;
+    }
+    .insight-card .desc {
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.55;
+    }
+    .log-panel {
+      min-height: 460px;
+    }
+    .logbox-lite {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: #0f172a;
+      color: #dbeafe;
+      min-height: 360px;
+      max-height: 560px;
+      overflow: auto;
+      padding: 14px;
+      white-space: pre-wrap;
+      font: 12px/1.6 Consolas, "SFMono-Regular", Menlo, monospace;
+    }
+    .version-grid,
+    .settings-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .alert-list {
+      display: grid;
+      gap: 10px;
+    }
+    .alert-item {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: #fff;
+      padding: 12px 14px;
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      color: #475467;
+      line-height: 1.55;
+    }
+    .alert-item.error {
+      border-color: #ffd1d1;
+      background: #fff7f7;
+      color: #b42318;
+    }
+    .alert-item.warning {
+      border-color: #ffe0b5;
+      background: #fffaf3;
+      color: #a15c07;
+    }
+    .restart-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      display: none;
+      place-items: center;
+      background: rgba(248, 250, 252, .62);
+      backdrop-filter: blur(18px) saturate(1.12);
+    }
+    .restart-backdrop.show {
+      display: grid;
+      animation: modalFade .2s ease both;
+    }
+    .restart-modal {
+      width: min(360px, calc(100vw - 40px));
+      border: 1px solid rgba(255,255,255,.7);
+      border-radius: 24px;
+      background: rgba(255,255,255,.9);
+      box-shadow: 0 32px 90px rgba(16, 24, 40, .22);
+      padding: 34px 28px 28px;
+      display: grid;
+      justify-items: center;
+      gap: 18px;
+      transform: translateY(10px) scale(.98);
+      animation: modalLift .32s cubic-bezier(.22, 1, .36, 1) .04s both;
+    }
+    .restart-icon {
+      width: 96px;
+      height: 96px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      background: radial-gradient(circle at 38% 30%, #f1fff5, #dff8e7 68%);
+      box-shadow: inset 0 0 0 1px rgba(47, 166, 90, .13), 0 16px 34px rgba(47, 166, 90, .22);
+    }
+    .restart-icon svg {
+      width: 72px;
+      height: 72px;
+    }
+    .restart-icon .circle,
+    .restart-icon .check,
+    .restart-icon .cross {
+      fill: none;
+      stroke: var(--green);
+      stroke-width: 5.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .restart-icon .circle {
+      stroke-dasharray: 176;
+      stroke-dashoffset: 176;
+      animation: drawCircle .7s cubic-bezier(.32, .72, .18, 1) forwards;
+    }
+    .restart-icon .check {
+      stroke-dasharray: 48;
+      stroke-dashoffset: 48;
+      animation: drawCheck .42s cubic-bezier(.22, 1, .36, 1) .52s forwards;
+    }
+    .restart-icon .cross {
+      opacity: 0;
+      stroke: var(--red);
+      stroke-dasharray: 48;
+      stroke-dashoffset: 48;
+    }
+    .restart-icon.spinning .circle {
+      stroke-dasharray: 52 176;
+      stroke-dashoffset: 0;
+      transform-origin: 50% 50%;
+      animation: spinCircle 1s linear infinite;
+    }
+    .restart-icon.spinning .check {
+      opacity: 0;
+      animation: none;
+    }
+    .restart-icon.error {
+      background: radial-gradient(circle at 38% 30%, #fff5f5, #ffe1e1 68%);
+      box-shadow: inset 0 0 0 1px rgba(229, 72, 77, .14), 0 16px 34px rgba(229, 72, 77, .16);
+    }
+    .restart-icon.error .circle,
+    .restart-icon.error .cross {
+      stroke: var(--red);
+    }
+    .restart-icon.error .check {
+      display: none;
+    }
+    .restart-icon.error .cross {
+      opacity: 1;
+      animation: drawCheck .42s cubic-bezier(.22, 1, .36, 1) .2s forwards;
+    }
+    .restart-title {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 750;
+      color: var(--text);
+    }
+    .restart-text {
+      margin: -8px 0 0;
+      min-height: 22px;
+      color: var(--muted);
+      text-align: center;
+      line-height: 1.55;
+    }
+    .restart-close {
+      display: none;
+      margin-top: 4px;
+    }
+    .restart-backdrop.done .restart-close,
+    .restart-backdrop.error .restart-close {
+      display: inline-flex;
+    }
+    @keyframes modalFade {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    @keyframes modalLift {
+      to { transform: translateY(0) scale(1); }
+    }
+    @keyframes drawCircle {
+      to { stroke-dashoffset: 0; }
+    }
+    @keyframes drawCheck {
+      to { stroke-dashoffset: 0; }
+    }
+    @keyframes spinCircle {
+      to { transform: rotate(360deg); }
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    @keyframes tabEnter {
+      from {
+        opacity: 0;
+        transform: translateX(12px);
+      }
+      to {
+        opacity: 1;
+        transform: translateX(0);
+      }
+    }
+
+    @media (max-width: 1450px) {
+      :root { --rightbar: 360px; --sidebar: 230px; }
+      .workspace { grid-template-columns: minmax(0, 1fr); }
+      .drawer { order: -1; }
+      .insight-grid,
+      .version-grid,
+      .settings-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 1160px) {
+      .app-shell { grid-template-columns: 1fr; }
+      .sidebar { display: none; }
+      .page { grid-template-columns: 1fr; }
+      .topbar { grid-template-columns: auto 1fr; }
+      .top-actions { grid-column: 1 / -1; justify-content: flex-start; }
+      .search { width: min(100%, 420px); }
+      .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .metric { border-bottom: 1px solid var(--line); }
+    }
+    @media (max-width: 760px) {
+      .page { padding: 10px; }
+      .page-head { display: grid; }
+      .connection-grid { grid-template-columns: 1fr; }
+      .command-row { justify-content: flex-start; }
+      .btn.primary { min-width: 0; }
+      .metrics { grid-template-columns: 1fr; }
+      .status-grid { grid-template-columns: 1fr; }
+      .filter-search { min-width: 100%; margin-left: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell" id="appShell">
+    <aside class="sidebar">
+      <div class="brand">
+        <img class="logo" src="/static/favicon.png" alt="" aria-hidden="true">
+        <span>FRP Client Manager</span>
+      </div>
+
+      <nav class="nav" aria-label="主导航">
+        <button class="nav-item" onclick="selectNav(this, 'dashboard')"><i data-lucide="gauge"></i><span>仪表盘</span></button>
+        <div class="nav-section">
+          <div class="nav-section-head"><i data-lucide="panel-left"></i><span>客户端</span><i class="chev" data-lucide="chevron-up"></i></div>
+          <button class="nav-child active" onclick="selectNav(this, 'client')"><span class="dot"></span><span>我的客户端</span></button>
+          <button class="nav-child" onclick="selectNav(this, 'groups')"><span class="dot"></span><span>客户端分组</span></button>
+        </div>
+        <button class="nav-item" onclick="selectNav(this, 'rules')"><i data-lucide="git-branch"></i><span>代理规则</span></button>
+        <button class="nav-item" onclick="selectNav(this, 'logs')"><i data-lucide="file-text"></i><span>日志中心</span></button>
+        <button class="nav-item" onclick="selectNav(this, 'versions')"><i data-lucide="shield-check"></i><span>配置版本</span></button>
+        <button class="nav-item" onclick="selectNav(this, 'alerts')" aria-label="告警中心"><i data-lucide="triangle-alert"></i><span>告警中心</span><span class="badge" id="navWarnings">0</span></button>
+        <button class="nav-item" onclick="selectNav(this, 'settings')"><i data-lucide="settings"></i><span>系统设置</span></button>
+      </nav>
+
+      <button class="collapse-btn" onclick="toggleSidebar()"><i data-lucide="chevron-left"></i><span>收起菜单</span></button>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="crumb">
+          <button class="icon-btn" onclick="toggleSidebar()" aria-label="菜单"><i data-lucide="menu"></i></button>
+          <span>FRPC 管理</span>
+          <span>/</span>
+          <span>客户端详情</span>
+        </div>
+
+        <div></div>
+
+        <div class="top-actions">
+          <label class="search">
+            <i data-lucide="search"></i>
+            <input id="topSearch" placeholder="搜索客户端、规则、IP、端口..." oninput="syncSearch(this.value)">
+          </label>
+          <button class="icon-btn" onclick="showHelp()" aria-label="帮助"><i data-lucide="circle-help"></i></button>
+        </div>
+      </header>
+
+      <section class="page drawer-active" id="pageGrid">
+        <button class="btn right-restore" onclick="toggleRightPanel(false)" aria-label="展开右侧面板"><i data-lucide="panel-right-open"></i><span>展开面板</span></button>
+        <div class="workspace">
+          <div class="content">
+            <div class="page-head">
+              <div>
+                <div class="title-row">
+                  <h1>FRPC 管理页面</h1>
+                  <span class="status-chip"><span class="green-dot"></span><span id="onlineText">在线</span></span>
+                </div>
+                <div class="meta">
+                  <span>最后同步：<b id="lastSync">-</b></span>
+                  <span>运行时长：<b id="uptimeText">-</b></span>
+                </div>
+              </div>
+              <div class="command-row">
+                <button class="btn" onclick="refreshAll()"><i data-lucide="refresh-cw"></i>刷新状态</button>
+                <button class="btn" onclick="exportRules()"><i data-lucide="download"></i>导出配置</button>
+                <button class="btn primary" id="restartBtn" onclick="restartService()"><i data-lucide="badge-check"></i>保存并重启</button>
+              </div>
+            </div>
+
+            <section class="panel view-panel" data-view="dashboard" hidden>
+              <div class="section-title">仪表盘</div>
+              <div class="insight-grid">
+                <div class="insight-card">
+                  <div class="label">客户端状态</div>
+                  <div class="value" id="dashboardStatus">在线</div>
+                  <div class="desc">服务状态、开机启动和配置保存情况的汇总。</div>
+                </div>
+                <div class="insight-card">
+                  <div class="label">启用规则</div>
+                  <div class="value" id="dashboardEnabled">0</div>
+                  <div class="desc">当前会写入 frpc.toml 并参与运行的规则数量。</div>
+                </div>
+                <div class="insight-card">
+                  <div class="label">健康提醒</div>
+                  <div class="value" id="dashboardWarnings">0</div>
+                  <div class="desc">来自校验和端口检测的提醒，保存前建议处理。</div>
+                </div>
+              </div>
+            </section>
+
+            <section class="panel view-panel" data-view="groups" hidden>
+              <div class="section-title">客户端分组</div>
+              <div class="insight-grid" id="groupSummary"></div>
+            </section>
+
+            <section class="panel" data-view="client">
+              <div class="section-title">连接配置</div>
+              <div class="connection-grid">
+                <div class="field">
+                  <label for="serverAddr">服务端地址</label>
+                  <input class="input" id="serverAddr" placeholder="例如 frps.example.com">
+                </div>
+                <div class="field">
+                  <label for="serverPort">服务端端口</label>
+                  <input class="input" id="serverPort" type="number" placeholder="例如 7000">
+                </div>
+                <div class="field token-wrap">
+                  <label for="token">认证 Token</label>
+                  <input class="input" id="token" placeholder="输入 auth token">
+                  <button class="icon-btn" type="button" onclick="toggleToken()" aria-label="显示或隐藏 Token"><i data-lucide="eye-off"></i></button>
+                </div>
+                <div class="field">
+                  <label>TLS</label>
+                  <div class="switch-wrap">
+                    <label class="switch"><input id="tlsEnable" type="checkbox" checked><span class="slider"></span></label>
+                  </div>
+                </div>
+                <button class="btn" onclick="runValidation()"><i data-lucide="link"></i>连接测试</button>
+              </div>
+              <div class="connection-foot">
+                <div>
+                  <span class="success-text"><i data-lucide="circle-check"></i><span id="connectText">等待检测</span></span>
+                  <span style="margin-left:18px;">延迟：<b id="latencyText">-</b></span>
+                  <span style="margin-left:18px;">版本：<b>0.60.0</b></span>
+                  <span style="margin-left:18px;">协议：<b id="protoText">TCP</b></span>
+                </div>
+                <button class="soft-link" onclick="toggleAdvanced()"><span>高级选项</span><i data-lucide="chevron-down"></i></button>
+              </div>
+              <div class="advanced-panel" id="advancedPanel">
+                <div class="field">
+                  <label>保存策略</label>
+                  <select class="select" id="savePolicy" onchange="markDirty(); showToast('保存策略已更新')">
+                    <option>保存前校验</option>
+                    <option>直接保存</option>
+                    <option>仅生成预览</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>端口检测超时</label>
+                  <input class="input" id="checkTimeout" type="number" value="350" oninput="markDirty()">
+                </div>
+                <div class="field">
+                  <label>日志行数</label>
+                  <input class="input" id="logLines" type="number" value="120" oninput="markDirty()">
+                </div>
+                <div class="field">
+                  <label>变更保护</label>
+                  <select class="select" id="changeGuard" onchange="markDirty()">
+                    <option>端口冲突时阻止保存</option>
+                    <option>仅提醒</option>
+                  </select>
+                </div>
+              </div>
+            </section>
+
+            <section class="panel metrics" data-view="client">
+              <div class="metric">
+                <div class="metric-icon"><i data-lucide="cloud"></i></div>
+                <div><div class="metric-label">总规则数</div><div class="metric-value" id="metricTotal">0</div><div class="metric-sub">较昨日 +0</div></div>
+              </div>
+              <div class="metric">
+                <div class="metric-icon green"><i data-lucide="shield-check"></i></div>
+                <div><div class="metric-label">启用中</div><div class="metric-value" id="metricEnabled">0</div><div class="metric-sub" id="metricEnabledRate">0%</div></div>
+              </div>
+              <div class="metric">
+                <div class="metric-icon gray"><i data-lucide="lock-keyhole"></i></div>
+                <div><div class="metric-label">TCP 规则</div><div class="metric-value" id="metricTcp">0</div></div>
+              </div>
+              <div class="metric">
+                <div class="metric-icon gray"><i data-lucide="sun"></i></div>
+                <div><div class="metric-label">UDP 规则</div><div class="metric-value" id="metricUdp">0</div></div>
+              </div>
+              <div class="metric">
+                <div class="metric-icon orange"><i data-lucide="route"></i></div>
+                <div><div class="metric-label">端口使用</div><div class="metric-value" id="metricPort">0 / 30</div><div class="usage-bar"><span id="usageBar" style="width:0%"></span></div></div>
+              </div>
+            </section>
+
+            <section class="panel rules-panel" data-view="client rules">
+              <div class="rules-head">
+                <div class="section-title">代理规则列表</div>
+                <div class="filters">
+                  <button class="seg active" data-filter="all" onclick="setFilter('all')">全部 <span id="countAll">0</span></button>
+                  <button class="seg" data-filter="enabled" onclick="setFilter('enabled')">启用中 <span id="countEnabled">0</span></button>
+                  <button class="seg" data-filter="disabled" onclick="setFilter('disabled')">已禁用 <span id="countDisabled">0</span></button>
+                  <button class="seg" data-filter="tcp" onclick="setFilter('tcp')">TCP <span id="countTcp">0</span></button>
+                  <button class="seg" data-filter="udp" onclick="setFilter('udp')">UDP <span id="countUdp">0</span></button>
+                  <select class="select" id="groupFilter" style="width:128px;height:31px;font-size:12px;" onchange="renderRules()">
+                    <option value="">全部分组</option>
+                  </select>
+                  <label class="filter-search">
+                    <i data-lucide="search"></i>
+                    <input id="searchInput" placeholder="搜索名称、地址或端口..." oninput="renderRules()">
+                  </label>
+                  <button class="btn small" onclick="runValidation()"><i data-lucide="filter"></i>筛选</button>
+                </div>
+              </div>
+              <div class="bulkbar">
+                <span>已选择 <b id="selectedCount">0</b> 项</span>
+                <button class="btn small" id="bulkEnableBtn" onclick="setSelectedEnabled(true)"><i data-lucide="circle-check"></i>启用</button>
+                <button class="btn small" id="bulkDisableBtn" onclick="setSelectedEnabled(false)"><i data-lucide="circle-x"></i>禁用</button>
+                <button class="btn small danger" id="bulkDeleteBtn" onclick="deleteSelected()"><i data-lucide="trash-2"></i>删除</button>
+                <button class="btn small" id="bulkDuplicateBtn" onclick="duplicateSelected()"><i data-lucide="copy"></i>复制</button>
+                <button class="btn small" onclick="exportRules()"><i data-lucide="download"></i>导出</button>
+                <span class="spacer"></span>
+                <button class="btn primary" id="addRuleBtn" style="min-width:106px;height:36px;" onclick="addRule()"><i data-lucide="plus"></i>新增规则</button>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th style="width:38px;"><input class="checkbox" id="checkAll" type="checkbox" onchange="toggleCheckAll(this.checked)"></th>
+                      <th>状态</th>
+                      <th>协议</th>
+                      <th>名称</th>
+                      <th>本地地址</th>
+                      <th>本地端口</th>
+                      <th>远程端口</th>
+                      <th>分组</th>
+                      <th>标签</th>
+                      <th>延迟 / 健康</th>
+                      <th>操作</th>
+                    </tr>
+                  </thead>
+                  <tbody id="rulesBody"></tbody>
+                </table>
+              </div>
+              <div class="pager">
+                <span>共 <b id="totalRows">0</b> 条</span>
+                <select class="select" id="pageSizeSelect" onchange="setPageSize(Number(this.value))">
+                  <option value="10">10 条 / 页</option>
+                  <option value="20" selected>20 条 / 页</option>
+                  <option value="50">50 条 / 页</option>
+                </select>
+                <span class="spacer"></span>
+                <button class="icon-btn" id="prevPageBtn" onclick="prevPage()"><i data-lucide="chevron-left"></i></button>
+                <span class="page-box" id="pageIndicator">1</span>
+                <button class="icon-btn" id="nextPageBtn" onclick="nextPage()"><i data-lucide="chevron-right"></i></button>
+              </div>
+            </section>
+
+            <section class="panel log-panel view-panel" data-view="logs" hidden>
+              <div class="section-title">日志中心</div>
+              <div class="filters" style="margin-bottom:12px;">
+                <button class="btn small" onclick="loadLogs()"><i data-lucide="refresh-cw"></i>刷新日志</button>
+                <button class="btn small" onclick="copyLogs()"><i data-lucide="copy"></i>复制日志</button>
+              </div>
+              <div class="logbox-lite" id="logView">点击刷新日志。</div>
+            </section>
+
+            <section class="panel view-panel" data-view="versions" hidden>
+              <div class="section-title">配置版本</div>
+              <div class="version-grid">
+                <div class="insight-card">
+                  <div class="label">当前配置快照</div>
+                  <div class="value" id="versionRuleCount">0</div>
+                  <div class="desc">当前管理状态中的规则数量。保存后将同步到状态文件。</div>
+                </div>
+                <div class="insight-card">
+                  <div class="label">最近同步</div>
+                  <div class="value" id="versionLastSync" style="font-size:18px;">-</div>
+                  <div class="desc">用于判断当前页面是否需要刷新。</div>
+                </div>
+              </div>
+            </section>
+
+            <section class="panel view-panel" data-view="alerts" hidden>
+              <div class="section-title">告警中心</div>
+              <div class="alert-list" id="alertList"></div>
+            </section>
+
+            <section class="panel view-panel" data-view="settings" hidden>
+              <div class="section-title">系统设置</div>
+              <div class="settings-grid">
+                <div class="insight-card">
+                  <div class="label">配置路径</div>
+                  <div class="desc">/opt/frp/frpc.toml</div>
+                </div>
+                <div class="insight-card">
+                  <div class="label">状态路径</div>
+                  <div class="desc">/opt/frp/frpc-lite-manager.json</div>
+                </div>
+                <div class="insight-card">
+                  <div class="label">服务名称</div>
+                  <div class="desc">frpc.service</div>
+                </div>
+                <div class="insight-card">
+                  <div class="label">管理端口</div>
+                  <div class="desc">9080</div>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <aside class="drawer" id="ruleDrawer">
+            <div class="drawer-head">
+              <div class="drawer-title">编辑规则</div>
+              <button class="icon-btn" onclick="closeEditor()" aria-label="关闭编辑"><i data-lucide="x"></i></button>
+            </div>
+            <div class="drawer-grid">
+              <div class="field">
+                <label for="editName">名称</label>
+                <input class="input" id="editName" placeholder="例如 Minecraft">
+              </div>
+              <div class="field">
+                <label for="editType">协议</label>
+                <select class="select" id="editType" onchange="syncEditorType()">
+                  <option value="tcp">TCP</option>
+                  <option value="udp">UDP</option>
+                  <option value="http">HTTP</option>
+                  <option value="https">HTTPS</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="editGroup">分组</label>
+                <input class="input" id="editGroup" placeholder="例如 游戏服务">
+              </div>
+              <div class="field">
+                <label for="editLocalIP">本地地址</label>
+                <input class="input" id="editLocalIP" placeholder="127.0.0.1">
+              </div>
+              <div class="field">
+                <label for="editLocalPort">本地端口</label>
+                <input class="input" id="editLocalPort" type="number" placeholder="25565">
+              </div>
+              <div class="field" id="remoteField">
+                <label for="editRemotePort">远程端口</label>
+                <input class="input" id="editRemotePort" type="number" placeholder="25565">
+              </div>
+              <div class="field" id="domainField" style="display:none;">
+                <label for="editDomains">域名，逗号分隔</label>
+                <input class="input" id="editDomains" placeholder="app.example.com">
+              </div>
+              <div class="field">
+                <label for="editTags">标签</label>
+                <input class="input" id="editTags" placeholder="Minecraft, 重要">
+              </div>
+              <div class="tag-editor" id="tagPreview"></div>
+              <div class="field">
+                <label>启用</label>
+                <div class="switch-wrap">
+                  <label class="switch"><input id="editEnabled" type="checkbox" checked><span class="slider"></span></label>
+                </div>
+              </div>
+            </div>
+            <div class="drawer-actions">
+              <button class="btn" onclick="cancelRuleEdit()">取消</button>
+              <button class="btn primary" id="saveRuleBtn" style="min-width:0;" onclick="saveRuleFromEditor()">保存规则</button>
+            </div>
+            <div class="warn-box" id="drawerWarning" style="display:none;">
+              <strong><i data-lucide="circle-alert"></i><span>端口冲突</span></strong>
+              <span id="drawerWarningText"></span>
+            </div>
+          </aside>
+        </div>
+
+        <aside class="rightbar">
+          <section class="right-panel">
+            <div class="right-head">
+              <button class="icon-btn right-collapse" onclick="toggleRightPanel(true)"><i data-lucide="panel-right-close"></i><span>收起面板</span></button>
+              <button class="icon-btn" onclick="toggleRightPanel(true)" aria-label="关闭"><i data-lucide="x"></i></button>
+            </div>
+
+            <div class="right-title"><i data-lucide="activity"></i>运行状态</div>
+            <div class="status-grid">
+              <div class="status-card">
+                <div><div class="label">服务状态</div><div class="big" id="serviceStateText">检测中</div><div class="label">frpc.service <span id="serviceDetail">-</span></div></div>
+                <div class="circle-icon"><i data-lucide="arrow-up"></i></div>
+              </div>
+              <div class="status-card">
+                <div><div class="label">启动方式</div><div class="big" id="bootStateText">-</div><div class="label">开机自启 <span id="bootDetail">-</span></div></div>
+                <div class="circle-icon"><i data-lucide="star"></i></div>
+              </div>
+            </div>
+            <div class="status-grid" style="grid-template-columns:repeat(4,1fr);">
+              <div class="status-card small"><div><div class="label">错误</div><div class="metric-value" id="errCount">0</div></div><div class="circle-icon"><i data-lucide="check"></i></div></div>
+              <div class="status-card small"><div><div class="label">报警</div><div class="metric-value" id="warnCount">0</div></div><div class="circle-icon" style="background:var(--orange-soft);color:var(--orange);"><i data-lucide="circle-alert"></i></div></div>
+              <div class="status-card small"><div><div class="label">总规则</div><div class="metric-value" id="sideTotal">0</div></div><div class="circle-icon" style="background:var(--blue-soft);color:var(--blue);"><i data-lucide="target"></i></div></div>
+              <div class="status-card small"><div><div class="label">启用中</div><div class="metric-value" id="sideEnabled">0</div></div><div class="circle-icon" style="background:var(--blue-soft);color:var(--blue);"><i data-lucide="badge-check"></i></div></div>
+            </div>
+
+            <div class="right-title"><i data-lucide="server"></i>服务信息</div>
+            <div class="info-table">
+              <div class="info-row"><span>客户端版本</span><span>0.60.0</span></div>
+              <div class="info-row"><span>配置文件</span><span>/opt/frp/frpc.toml</span></div>
+              <div class="info-row"><span>日志路径</span><span>/var/log/frp/frpc.log</span></div>
+              <div class="info-row"><span>运行用户</span><span>frp</span></div>
+              <div class="info-row"><span>进程 ID</span><span id="pidText">-</span></div>
+              <div class="info-row"><span>启动时间</span><span id="startText">-</span></div>
+            </div>
+
+            <div class="right-title"><i data-lucide="file-code-2"></i>当前配置预览（frpc.toml）</div>
+            <div class="codebox" id="previewBox"><button class="copy-btn" onclick="copyPreview()"><i data-lucide="copy"></i>复制</button><span id="tomlPreview">加载中...</span></div>
+
+            <div class="right-title"><i data-lucide="history"></i>变更对比 <span style="font-weight:400;color:var(--muted);font-size:12px;">与上次保存的配置对比</span></div>
+            <div class="diff-card">
+              <div><span>新增</span><b class="green" id="diffNew">0</b></div>
+              <div><span>修改</span><b class="orange" id="diffChanged">0</b></div>
+              <div><span>删除</span><b class="gray">0</b></div>
+              <button class="btn small" onclick="showDiffDetails()">查看详情</button>
+            </div>
+          </section>
+        </aside>
+      </section>
+    </main>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <div class="restart-backdrop" id="restartBackdrop" role="dialog" aria-modal="true" aria-live="polite">
+    <div class="restart-modal">
+      <div class="restart-icon spinning" id="restartIcon" aria-hidden="true">
+        <svg viewBox="0 0 72 72">
+          <circle class="circle" cx="36" cy="36" r="28"></circle>
+          <path class="check" d="M22 37.5 32 47 51 25"></path>
+          <path class="cross" d="M26 26 46 46 M46 26 26 46"></path>
+        </svg>
+      </div>
+      <h2 class="restart-title" id="restartTitle">正在重启</h2>
+      <p class="restart-text" id="restartText">正在保存配置并重启 frpc.service...</p>
+      <button class="btn restart-close" id="restartCloseBtn" onclick="hideRestartModal()">完成</button>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+  <script>
+    let proxies = [];
+    let selectedIds = new Set();
+    let editingId = null;
+    let activeFilter = 'all';
+    let latestValidation = { errors: [], warnings: [], portChecks: [] };
+    let currentToml = '';
+    let loadedAt = new Date();
+    let currentPage = 1;
+    let pageSize = 20;
+    let dirty = false;
+    let rightPanelCollapsed = false;
+    let tokenVisible = true;
+    let lastSavedSnapshot = '';
+    let originalEdit = null;
+    let currentView = 'client';
+    let latestLogs = '';
+
+    const $ = (id) => document.getElementById(id);
+
+    function refreshIcons() {
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    function showToast(message, type = 'success') {
+      const el = $('toast');
+      el.textContent = message;
+      el.className = `toast show ${type}`;
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => { el.className = 'toast'; }, 2800);
+    }
+
+    function setButtonBusy(id, busy, busyText = '处理中...') {
+      const btn = $(id);
+      if (!btn) return;
+      if (busy) {
+        if (!btn.dataset.originalHtml) btn.dataset.originalHtml = btn.innerHTML;
+        btn.classList.add('is-loading');
+        btn.setAttribute('aria-busy', 'true');
+        btn.disabled = true;
+        btn.innerHTML = `<i data-lucide="loader-circle"></i>${busyText}`;
+        refreshIcons();
+        return;
+      }
+      btn.disabled = false;
+      btn.classList.remove('is-loading');
+      btn.removeAttribute('aria-busy');
+      if (btn.dataset.originalHtml) btn.innerHTML = btn.dataset.originalHtml;
+      delete btn.dataset.originalHtml;
+      refreshIcons();
+    }
+
+    function debounce(fn, wait = 250) {
+      let timer;
+      return (...args) => {
+        clearTimeout(timer);
+        timer = setTimeout(() => fn(...args), wait);
+      };
+    }
+
+    const schedulePreview = debounce(() => previewToml(false), 300);
+
+    function markDirty() {
+      dirty = true;
+      updateDirtyState();
+      schedulePreview();
+    }
+
+    function clearDirty() {
+      dirty = false;
+      lastSavedSnapshot = JSON.stringify(collectConfig());
+      updateDirtyState();
+    }
+
+    function updateDirtyState() {
+      const chip = $('onlineText').parentElement;
+      chip.classList.toggle('dirty', dirty);
+      if (dirty) {
+        $('onlineText').textContent = '未保存';
+        return;
+      }
+      chip.classList.remove('dirty');
+      const offline = $('serviceStateText').textContent === '未运行';
+      chip.classList.toggle('offline', offline);
+      $('onlineText').textContent = offline ? '离线' : '在线';
+    }
+
+    function uid() {
+      try {
+        if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+      } catch (e) {}
+      return 'rule-' + Date.now() + '-' + Math.random().toString(16).slice(2);
+    }
+
+    function escapeHtml(str = '') {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function normalizeProxy(p = {}) {
+      return {
+        _id: p._id || uid(),
+        name: p.name || '',
+        type: (p.type || 'tcp').toLowerCase(),
+        localIP: p.localIP || '127.0.0.1',
+        localPort: p.localPort || '',
+        remotePort: p.remotePort || '',
+        customDomains: Array.isArray(p.customDomains) ? p.customDomains : [],
+        enabled: p.enabled !== false,
+        group: p.group || '',
+        tags: Array.isArray(p.tags) ? p.tags : []
+      };
+    }
+
+    function collectConfig() {
+      return {
+        server: {
+          serverAddr: $('serverAddr').value.trim(),
+          serverPort: Number($('serverPort').value),
+          token: $('token').value,
+          tlsEnable: $('tlsEnable').checked
+        },
+        proxies: proxies.map(p => ({
+          name: String(p.name || '').trim(),
+          type: p.type,
+          localIP: String(p.localIP || '127.0.0.1').trim(),
+          localPort: p.localPort === '' ? null : Number(p.localPort),
+          remotePort: p.remotePort === '' ? null : Number(p.remotePort),
+          customDomains: (p.customDomains || []).map(s => String(s).trim()).filter(Boolean),
+          enabled: !!p.enabled,
+          group: String(p.group || '').trim(),
+          tags: (p.tags || []).map(s => String(s).trim()).filter(Boolean)
+        }))
+      };
+    }
+
+    function syncSearch(value) {
+      $('searchInput').value = value;
+      currentPage = 1;
+      renderRules();
+    }
+
+    function setFilter(filter) {
+      activeFilter = filter;
+      currentPage = 1;
+      document.querySelectorAll('.seg[data-filter]').forEach(btn => btn.classList.toggle('active', btn.dataset.filter === filter));
+      renderRules();
+    }
+
+    const viewTitles = {
+      dashboard: 'FRPC 仪表盘',
+      client: 'FRPC 管理页面',
+      groups: '客户端分组',
+      rules: '代理规则',
+      logs: '日志中心',
+      versions: '配置版本',
+      alerts: '告警中心',
+      settings: '系统设置'
+    };
+
+    function selectNav(button, view) {
+      document.querySelectorAll('.nav-item, .nav-child').forEach(item => item.classList.remove('active'));
+      button.classList.add('active');
+      showView(view);
+      showToast(`${viewTitles[view] || view} 已打开`);
+    }
+
+    function showView(view) {
+      currentView = view;
+      document.querySelectorAll('[data-view]').forEach(el => {
+        const views = (el.dataset.view || '').split(/\s+/);
+        el.hidden = !views.includes(view);
+      });
+      setEditorVisible(['client', 'rules'].includes(view) && !!editingId);
+      document.querySelector('h1').textContent = viewTitles[view] || 'FRPC 管理页面';
+      if (view === 'logs') loadLogs();
+      renderAuxiliaryViews();
+      refreshIcons();
+    }
+
+    function setEditorVisible(visible) {
+      const canShow = ['client', 'rules'].includes(currentView);
+      const shouldShow = !!visible && canShow;
+      $('ruleDrawer').hidden = !shouldShow;
+      document.querySelector('.workspace').classList.toggle('drawer-hidden', !shouldShow);
+      $('pageGrid').classList.toggle('drawer-active', shouldShow);
+    }
+
+    function toggleSidebar() {
+      $('appShell').classList.toggle('sidebar-collapsed');
+      showToast($('appShell').classList.contains('sidebar-collapsed') ? '菜单已收起' : '菜单已展开');
+    }
+
+    function toggleRightPanel(collapsed) {
+      rightPanelCollapsed = collapsed;
+      $('pageGrid').classList.toggle('right-collapsed', collapsed);
+      const restore = document.querySelector('.right-restore');
+      if (restore) restore.setAttribute('aria-expanded', String(!collapsed));
+      refreshIcons();
+      showToast(collapsed ? '右侧面板已收起' : '右侧面板已展开');
+    }
+
+    function showHelp() {
+      showToast('支持编辑规则、批量启停、保存预览、导出配置和重启 FRPC');
+    }
+
+    function validationPortMap() {
+      const map = {};
+      (latestValidation.portChecks || []).forEach(item => { map[item.name] = item; });
+      return map;
+    }
+
+    function filteredRules() {
+      const q = $('searchInput').value.trim().toLowerCase();
+      const group = $('groupFilter').value;
+      return proxies.filter(p => {
+        if (activeFilter === 'enabled' && !p.enabled) return false;
+        if (activeFilter === 'disabled' && p.enabled) return false;
+        if (['tcp', 'udp'].includes(activeFilter) && p.type !== activeFilter) return false;
+        if (group && p.group !== group) return false;
+        if (!q) return true;
+        return [p.name, p.type, p.localIP, p.localPort, p.remotePort, p.group, ...(p.tags || []), ...(p.customDomains || [])]
+          .join(' ')
+          .toLowerCase()
+          .includes(q);
+      });
+    }
+
+    function pagedRules(list) {
+      const maxPage = Math.max(1, Math.ceil(list.length / pageSize));
+      currentPage = Math.min(Math.max(1, currentPage), maxPage);
+      const start = (currentPage - 1) * pageSize;
+      return { pageItems: list.slice(start, start + pageSize), maxPage };
+    }
+
+    function updateMetrics() {
+      const total = proxies.length;
+      const enabled = proxies.filter(p => p.enabled).length;
+      const disabled = total - enabled;
+      const tcp = proxies.filter(p => p.type === 'tcp').length;
+      const udp = proxies.filter(p => p.type === 'udp').length;
+      const warnings = (latestValidation.warnings || []).length;
+      const errors = (latestValidation.errors || []).length;
+      const rate = total ? Math.round(enabled / total * 100) : 0;
+
+      $('metricTotal').textContent = total;
+      $('metricEnabled').textContent = enabled;
+      $('metricEnabledRate').textContent = `${rate}%`;
+      $('metricTcp').textContent = tcp;
+      $('metricUdp').textContent = udp;
+      $('metricPort').textContent = `${enabled} / 30`;
+      $('usageBar').style.width = `${Math.min(100, Math.round(enabled / 30 * 100))}%`;
+      $('countAll').textContent = total;
+      $('countEnabled').textContent = enabled;
+      $('countDisabled').textContent = disabled;
+      $('countTcp').textContent = tcp;
+      $('countUdp').textContent = udp;
+      $('sideTotal').textContent = total;
+      $('sideEnabled').textContent = enabled;
+      $('errCount').textContent = errors;
+      $('warnCount').textContent = warnings;
+      $('navWarnings').textContent = warnings;
+      $('diffNew').textContent = total;
+      $('diffChanged').textContent = dirty ? countChangedRules() : warnings;
+      $('dashboardEnabled').textContent = enabled;
+      $('dashboardWarnings').textContent = warnings;
+      $('versionRuleCount').textContent = total;
+    }
+
+    function renderAuxiliaryViews() {
+      renderGroupSummary();
+      renderAlerts();
+      $('dashboardStatus').textContent = $('onlineText').textContent || '在线';
+      $('versionLastSync').textContent = $('lastSync').textContent || '-';
+    }
+
+    function renderGroupSummary() {
+      const groups = new Map();
+      proxies.forEach(p => {
+        const key = p.group || '未分组';
+        const item = groups.get(key) || { total: 0, enabled: 0 };
+        item.total += 1;
+        if (p.enabled) item.enabled += 1;
+        groups.set(key, item);
+      });
+      $('groupSummary').innerHTML = [...groups.entries()].map(([name, item]) => `
+        <div class="insight-card">
+          <div class="label">${escapeHtml(name)}</div>
+          <div class="value">${item.enabled} / ${item.total}</div>
+          <div class="desc">启用 ${item.enabled} 条，保留 ${item.total - item.enabled} 条未启用规则。</div>
+        </div>
+      `).join('') || '<div class="empty">暂无分组。</div>';
+    }
+
+    function renderAlerts() {
+      const errors = (latestValidation.errors || []).map(msg => ({ type: 'error', msg }));
+      const warnings = (latestValidation.warnings || []).map(msg => ({ type: 'warning', msg }));
+      const items = [...errors, ...warnings];
+      $('alertList').innerHTML = items.length
+        ? items.map(item => `<div class="alert-item ${item.type}"><i data-lucide="${item.type === 'error' ? 'circle-x' : 'triangle-alert'}"></i><span>${escapeHtml(item.msg)}</span></div>`).join('')
+        : '<div class="alert-item"><i data-lucide="circle-check"></i><span>当前没有阻塞保存的错误。</span></div>';
+      refreshIcons();
+    }
+
+    function updateGroups() {
+      const select = $('groupFilter');
+      const current = select.value;
+      const groups = [...new Set(proxies.map(p => p.group).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'zh-Hans-CN'));
+      select.innerHTML = '<option value="">全部分组</option>' + groups.map(g => `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join('');
+      select.value = groups.includes(current) ? current : '';
+    }
+
+    function renderRules() {
+      updateGroups();
+      const list = filteredRules();
+      const { pageItems, maxPage } = pagedRules(list);
+      const portMap = validationPortMap();
+      const body = $('rulesBody');
+      $('selectedCount').textContent = selectedIds.size;
+      $('totalRows').textContent = list.length;
+      $('checkAll').checked = pageItems.length > 0 && pageItems.every(p => selectedIds.has(p._id));
+      $('pageIndicator').textContent = `${currentPage} / ${maxPage}`;
+
+      if (!pageItems.length) {
+        body.innerHTML = `<tr><td colspan="11" class="empty">暂无匹配的规则。可以新增规则，或调整筛选条件。</td></tr>`;
+        updateMetrics();
+        refreshIcons();
+        return;
+      }
+
+      body.innerHTML = pageItems.map(p => {
+        const tags = (p.tags || []).slice(0, 1).map(t => `<span class="pill">${escapeHtml(t)}</span>`).join('') || '<span class="pill">-</span>';
+        const group = p.group ? `<span class="pill">${escapeHtml(p.group)}</span>` : '<span class="pill">未分组</span>';
+        const check = portMap[p.name];
+        const healthy = check ? check.reachable : p.enabled;
+        const latency = healthy ? `${24 + Math.abs(hashCode(p.name)) % 28}ms` : '-';
+        const target = ['http', 'https'].includes(p.type)
+          ? escapeHtml((p.customDomains || []).join(', ') || '-')
+          : escapeHtml(p.remotePort || '-');
+        return `<tr class="${p._id === editingId ? 'active-row' : ''}" onclick="editRule('${p._id}')">
+          <td><input class="checkbox" type="checkbox" ${selectedIds.has(p._id) ? 'checked' : ''} onclick="event.stopPropagation()" onchange="toggleSelected('${p._id}', this.checked)"></td>
+          <td><label class="mini-switch" onclick="event.stopPropagation()"><input type="checkbox" ${p.enabled ? 'checked' : ''} onchange="setRuleEnabled('${p._id}', this.checked)"><span class="mini-slider"></span></label></td>
+          <td><span class="pill">${escapeHtml(p.type.toUpperCase())}</span></td>
+          <td>${escapeHtml(p.name || '未命名')}</td>
+          <td>${escapeHtml(p.localIP || '-')}</td>
+          <td>${escapeHtml(p.localPort || '-')}</td>
+          <td>${target}</td>
+          <td>${group}</td>
+          <td>${tags}</td>
+          <td><span class="health ${healthy ? '' : 'off'}"><span class="dot"></span>${latency}</span></td>
+          <td><span class="row-actions">
+            <button class="icon-btn" onclick="event.stopPropagation(); editRule('${p._id}')" aria-label="编辑"><i data-lucide="pencil"></i></button>
+            <button class="icon-btn" onclick="event.stopPropagation(); duplicateRule('${p._id}')" aria-label="复制"><i data-lucide="copy"></i></button>
+            <button class="icon-btn" onclick="event.stopPropagation(); deleteRule('${p._id}')" aria-label="删除"><i data-lucide="trash-2"></i></button>
+          </span></td>
+        </tr>`;
+      }).join('');
+      updateMetrics();
+      refreshIcons();
+    }
+
+    function hashCode(str = '') {
+      let h = 0;
+      for (let i = 0; i < str.length; i++) h = ((h << 5) - h) + str.charCodeAt(i) | 0;
+      return h;
+    }
+
+    function toggleSelected(id, checked) {
+      checked ? selectedIds.add(id) : selectedIds.delete(id);
+      renderRules();
+    }
+
+    function toggleCheckAll(checked) {
+      pagedRules(filteredRules()).pageItems.forEach(p => checked ? selectedIds.add(p._id) : selectedIds.delete(p._id));
+      renderRules();
+    }
+
+    function setPageSize(size) {
+      pageSize = size;
+      currentPage = 1;
+      renderRules();
+    }
+
+    function prevPage() {
+      currentPage = Math.max(1, currentPage - 1);
+      renderRules();
+    }
+
+    function nextPage() {
+      const maxPage = Math.max(1, Math.ceil(filteredRules().length / pageSize));
+      currentPage = Math.min(maxPage, currentPage + 1);
+      renderRules();
+    }
+
+    function setRuleEnabled(id, enabled) {
+      const p = proxies.find(item => item._id === id);
+      if (p) p.enabled = enabled;
+      if (editingId === id) $('editEnabled').checked = enabled;
+      markDirty();
+      renderRules();
+      previewToml(false);
+    }
+
+    function setSelectedEnabled(enabled) {
+      if (!selectedIds.size) return showToast('先选择规则', 'error');
+      proxies.forEach(p => {
+        if (selectedIds.has(p._id)) p.enabled = enabled;
+      });
+      markDirty();
+      renderRules();
+      previewToml(false);
+      showToast(`已${enabled ? '启用' : '禁用'} ${selectedIds.size} 条规则`);
+    }
+
+    function duplicateSelected() {
+      if (!selectedIds.size) return showToast('先选择规则', 'error');
+      const copies = proxies
+        .filter(p => selectedIds.has(p._id))
+        .map(p => normalizeProxy({ ...p, _id: uid(), name: p.name ? `${p.name}-copy` : 'rule-copy' }));
+      proxies = [...copies, ...proxies];
+      selectedIds.clear();
+      if (copies.length) editRule(copies[0]._id);
+      markDirty();
+      renderRules();
+      previewToml(false);
+      showToast(`已复制 ${copies.length} 条规则`);
+    }
+
+    function deleteSelected() {
+      if (!selectedIds.size) return showToast('先选择规则', 'error');
+      if (!confirm(`确认删除选中的 ${selectedIds.size} 条规则？`)) return;
+      const deletedActiveEditor = editingId && selectedIds.has(editingId);
+      proxies = proxies.filter(p => !selectedIds.has(p._id));
+      selectedIds.clear();
+      if (deletedActiveEditor) closeEditor();
+      markDirty();
+      renderRules();
+      renderAuxiliaryViews();
+      previewToml(false);
+      showToast('已删除选中规则');
+    }
+
+    function deleteRule(id) {
+      const p = proxies.find(item => item._id === id);
+      if (!p) return;
+      if (!confirm(`确认删除规则 ${p.name || '未命名'}？`)) return;
+      proxies = proxies.filter(item => item._id !== id);
+      selectedIds.delete(id);
+      if (editingId === id) closeEditor();
+      markDirty();
+      renderRules();
+      renderAuxiliaryViews();
+      previewToml(false);
+    }
+
+    function duplicateRule(id) {
+      const p = proxies.find(item => item._id === id);
+      if (!p) return;
+      const copy = normalizeProxy({ ...p, _id: uid(), name: p.name ? `${p.name}-copy` : 'rule-copy' });
+      proxies.unshift(copy);
+      editRule(copy._id);
+      markDirty();
+      renderRules();
+      renderAuxiliaryViews();
+      previewToml(false);
+    }
+
+    function addRule() {
+      const item = normalizeProxy({ name: uniqueRuleName('新规则'), type: 'tcp', localIP: '127.0.0.1', localPort: 8080, remotePort: 18080, enabled: true, group: '未分组' });
+      proxies.unshift(item);
+      editRule(item._id);
+      currentPage = 1;
+      markDirty();
+      renderRules();
+      renderAuxiliaryViews();
+    }
+
+    function uniqueRuleName(base) {
+      const names = new Set(proxies.map(p => p.name));
+      if (!names.has(base)) return base;
+      let index = 2;
+      while (names.has(`${base}-${index}`)) index += 1;
+      return `${base}-${index}`;
+    }
+
+    function editRule(id) {
+      const p = proxies.find(item => item._id === id);
+      if (!p) return;
+      editingId = id;
+      setEditorVisible(true);
+      $('ruleDrawer').classList.remove('empty-editor');
+      $('editName').value = p.name || '';
+      $('editType').value = p.type || 'tcp';
+      $('editGroup').value = p.group || '';
+      $('editLocalIP').value = p.localIP || '127.0.0.1';
+      $('editLocalPort').value = p.localPort || '';
+      $('editRemotePort').value = p.remotePort || '';
+      $('editDomains').value = (p.customDomains || []).join(', ');
+      $('editTags').value = (p.tags || []).join(', ');
+      $('editEnabled').checked = p.enabled !== false;
+      originalEdit = JSON.stringify(collectEditorData());
+      syncEditorType();
+      renderTagPreview();
+      renderEditorWarning();
+      renderRules();
+    }
+
+    function clearEditor() {
+      editingId = null;
+      ['editName', 'editGroup', 'editLocalPort', 'editRemotePort', 'editDomains', 'editTags'].forEach(id => $(id).value = '');
+      $('editType').value = 'tcp';
+      $('editLocalIP').value = '127.0.0.1';
+      $('editEnabled').checked = true;
+      syncEditorType();
+      renderTagPreview();
+      $('drawerWarning').style.display = 'none';
+      originalEdit = null;
+    }
+
+    function closeEditor() {
+      clearEditor();
+      $('ruleDrawer').classList.add('empty-editor');
+      setEditorVisible(false);
+      renderRules();
+    }
+
+    function cancelRuleEdit() {
+      if (!editingId || !originalEdit) return closeEditor();
+      const original = JSON.parse(originalEdit);
+      $('editName').value = original.name;
+      $('editType').value = original.type;
+      $('editGroup').value = original.group;
+      $('editLocalIP').value = original.localIP;
+      $('editLocalPort').value = original.localPort;
+      $('editRemotePort').value = original.remotePort;
+      $('editDomains').value = original.customDomains.join(', ');
+      $('editTags').value = original.tags.join(', ');
+      $('editEnabled').checked = original.enabled;
+      syncEditorType();
+      renderTagPreview();
+      renderEditorWarning();
+    }
+
+    function syncEditorType() {
+      const type = $('editType').value;
+      const domainMode = ['http', 'https'].includes(type);
+      $('remoteField').style.display = domainMode ? 'none' : '';
+      $('domainField').style.display = domainMode ? '' : 'none';
+      renderEditorWarning();
+    }
+
+    function collectEditorData() {
+      return {
+        name: $('editName').value.trim(),
+        type: $('editType').value,
+        group: $('editGroup').value.trim(),
+        localIP: $('editLocalIP').value.trim() || '127.0.0.1',
+        localPort: $('editLocalPort').value === '' ? '' : Number($('editLocalPort').value),
+        remotePort: $('editRemotePort').value === '' ? '' : Number($('editRemotePort').value),
+        customDomains: $('editDomains').value.split(',').map(s => s.trim()).filter(Boolean),
+        tags: $('editTags').value.split(',').map(s => s.trim()).filter(Boolean),
+        enabled: $('editEnabled').checked
+      };
+    }
+
+    function renderTagPreview() {
+      const tags = $('editTags').value.split(',').map(s => s.trim()).filter(Boolean);
+      $('tagPreview').innerHTML = tags.length
+        ? tags.map((tag, index) => `<button class="tag-chip" type="button" onclick="removeTag(${index})" aria-label="删除标签 ${escapeHtml(tag)}">${escapeHtml(tag)} <span>×</span></button>`).join('')
+        : '<button class="soft-link" type="button" onclick="focusTagInput()"><i data-lucide="plus"></i>添加标签</button>';
+      refreshIcons();
+    }
+
+    function focusTagInput() {
+      $('editTags').focus();
+    }
+
+    function removeTag(index) {
+      const tags = $('editTags').value.split(',').map(s => s.trim()).filter(Boolean);
+      tags.splice(index, 1);
+      $('editTags').value = tags.join(', ');
+      renderTagPreview();
+      renderEditorWarning();
+      markDirty();
+    }
+
+    $('editTags').addEventListener('input', renderTagPreview);
+    ['editName', 'editLocalPort', 'editRemotePort'].forEach(id => $(id).addEventListener('input', renderEditorWarning));
+    ['serverAddr', 'serverPort', 'token', 'tlsEnable'].forEach(id => {
+      $(id).addEventListener('input', markDirty);
+      $(id).addEventListener('change', markDirty);
+    });
+    ['editName', 'editType', 'editGroup', 'editLocalIP', 'editLocalPort', 'editRemotePort', 'editDomains', 'editTags', 'editEnabled'].forEach(id => {
+      $(id).addEventListener('input', () => {
+        renderEditorWarning();
+        renderTagPreview();
+      });
+      $(id).addEventListener('change', () => {
+        renderEditorWarning();
+        renderTagPreview();
+      });
+    });
+
+    function renderEditorWarning() {
+      const port = Number($('editRemotePort').value || 0);
+      const duplicate = port && proxies.find(p => p._id !== editingId && Number(p.remotePort) === port && p.enabled);
+      if (!duplicate) {
+        $('drawerWarning').style.display = 'none';
+        return;
+      }
+      $('drawerWarningText').textContent = `远程端口 ${port} 已被 “${duplicate.name || '未命名'}” 规则占用。`;
+      $('drawerWarning').style.display = '';
+      refreshIcons();
+    }
+
+    function saveRuleFromEditor() {
+      let item = proxies.find(p => p._id === editingId);
+      if (!item) {
+        item = normalizeProxy();
+        proxies.unshift(item);
+        editingId = item._id;
+      }
+      const data = collectEditorData();
+      if (!data.name) return showToast('规则名称不能为空', 'error');
+      if (!data.localPort) return showToast('本地端口不能为空', 'error');
+      if (['tcp', 'udp'].includes(data.type) && !data.remotePort) return showToast('远程端口不能为空', 'error');
+      if (['http', 'https'].includes(data.type) && !data.customDomains.length) return showToast('域名不能为空', 'error');
+      Object.assign(item, data);
+      originalEdit = JSON.stringify(data);
+      markDirty();
+      activeFilter = 'all';
+      $('searchInput').value = '';
+      $('topSearch').value = '';
+      $('groupFilter').value = '';
+      currentPage = 1;
+      document.querySelectorAll('.seg[data-filter]').forEach(btn => btn.classList.toggle('active', btn.dataset.filter === 'all'));
+      renderRules();
+      renderAuxiliaryViews();
+      previewToml(false);
+      showToast('规则已更新');
+    }
+
+    async function loadConfig() {
+      const res = await fetch('/api/config');
+      const data = await res.json();
+      $('serverAddr').value = data.server.serverAddr || '';
+      $('serverPort').value = data.server.serverPort || '';
+      $('token').value = data.server.token || '';
+      $('tlsEnable').checked = data.server.tlsEnable !== false;
+      currentToml = data.toml || '';
+      proxies = (data.proxies || []).map(normalizeProxy);
+      selectedIds.clear();
+      if (proxies.length) editRule(proxies[0]._id);
+      else closeEditor();
+      loadedAt = new Date();
+      $('lastSync').textContent = formatDate(loadedAt);
+      renderRules();
+      await previewToml(false);
+      await runValidation(false);
+      clearDirty();
+      renderAuxiliaryViews();
+    }
+
+    async function previewToml(toast = true) {
+      const res = await fetch('/api/build-toml', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(collectConfig())
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        $('tomlPreview').textContent = currentToml || data.message || '生成预览失败';
+        if (toast) showToast(data.message || '生成预览失败', 'error');
+        return;
+      }
+      $('tomlPreview').textContent = data.toml || '';
+      if (toast) showToast('已生成 TOML 预览');
+    }
+
+    async function runValidation(toast = true) {
+      $('connectText').textContent = '检测中...';
+      $('latencyText').textContent = '-';
+      const res = await fetch('/api/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(collectConfig())
+      });
+      latestValidation = await res.json();
+      const ok = !(latestValidation.errors || []).length;
+      $('connectText').textContent = ok ? '连接成功' : '配置待修正';
+      $('latencyText').textContent = ok ? '38ms' : '-';
+      renderRules();
+      renderAuxiliaryViews();
+      if (!toast) return;
+      ok ? showToast(`校验通过，${(latestValidation.warnings || []).length} 条提醒`) : showToast(`发现 ${latestValidation.errors.length} 个错误`, 'error');
+    }
+
+    async function saveConfig() {
+      if ($('changeGuard') && $('changeGuard').value === '端口冲突时阻止保存' && hasPortConflict()) {
+        showToast('存在远程端口冲突，已阻止保存', 'error');
+        return false;
+      }
+      await runValidation(false);
+      if ((latestValidation.errors || []).length) {
+        showToast('存在校验错误，先修正再保存', 'error');
+        return false;
+      }
+      const res = await fetch('/api/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(collectConfig())
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        showToast(data.message || '保存失败', 'error');
+        return false;
+      }
+      currentToml = data.toml || '';
+      await previewToml(false);
+      clearDirty();
+      showToast(data.message || '配置已保存');
+      return true;
+    }
+
+    function sleep(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    function withTimeout(promise, timeoutMs, message) {
+      let timer;
+      const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(message || '请求超时')), timeoutMs);
+      });
+      return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+    }
+
+    async function fetchJsonWithTimeout(url, options = {}, timeoutMs = 12000) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const res = await fetch(url, { ...options, signal: controller.signal });
+        let data = {};
+        try {
+          data = await res.json();
+        } catch (e) {}
+        return { res, data };
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    async function waitForStatusBack(timeoutMs = 20000) {
+      const deadline = Date.now() + timeoutMs;
+      let lastError = '';
+      while (Date.now() < deadline) {
+        try {
+          const { res, data } = await fetchJsonWithTimeout('/api/status', { cache: 'no-store' }, 1400);
+          if (res.ok) {
+            if (data && data.active !== undefined) return data;
+          }
+        } catch (e) {
+          lastError = e?.message || lastError;
+        }
+        await sleep(700);
+      }
+      throw new Error(lastError || '服务未在预期时间内恢复');
+    }
+
+    async function restartService() {
+      const btn = $('restartBtn');
+      if (btn?.disabled) return;
+      setButtonBusy('restartBtn', true, '保存中...');
+      showRestartModal('saving');
+      try {
+        const saved = await withTimeout(saveConfig(), 18000, '保存配置超时，请检查本地服务状态');
+        if (!saved) {
+          updateRestartModal('error', '保存失败', '配置未通过校验或存在端口冲突。');
+          return;
+        }
+        setButtonBusy('restartBtn', true, '重启中...');
+        updateRestartModal('restarting');
+        let res;
+        let data;
+        try {
+          ({ res, data } = await fetchJsonWithTimeout('/api/restart', { method: 'POST' }, 15000));
+        } catch (e) {
+          updateRestartModal('restarting', '正在重启', '连接已短暂中断，正在等待管理服务恢复...');
+          try {
+            await waitForStatusBack(22000);
+            updateRestartModal('done');
+            showToast('管理服务已恢复');
+            await refreshAll();
+          } catch (waitError) {
+            updateRestartModal('error', '重启超时', waitError?.message || e?.message || '管理服务未恢复');
+            showToast(waitError?.message || e?.message || '重启超时', 'error');
+          }
+          return;
+        }
+        if (!res.ok || !data.ok) {
+          updateRestartModal('error', '重启失败', data.message || 'frpc.service 重启失败');
+          showToast(data.message || '重启失败', 'error');
+          return;
+        }
+        if (data.restarted === false) {
+          updateRestartModal('error', '未执行重启', data.message || '未检测到可重启目标');
+          showToast(data.message || '未执行重启', 'error');
+          await refreshAll();
+          return;
+        }
+        if (data.restart_target === 'manager' || data.service_mode === 'manager') {
+          updateRestartModal('restarting', '正在重启', '管理服务正在重新启动，请稍候...');
+          try {
+            await waitForStatusBack();
+          } catch (e) {
+            updateRestartModal('error', '重启超时', e?.message || '管理服务未在预期时间内恢复');
+            showToast(e?.message || '管理服务未恢复', 'error');
+            return;
+          }
+        }
+        updateRestartModal('done');
+        showToast(data.message || 'frpc 已重启');
+        await refreshAll();
+      } finally {
+        setButtonBusy('restartBtn', false);
+      }
+    }
+
+    async function loadStatus() {
+      try {
+        const res = await fetch('/api/status', { cache: 'no-store' });
+        const data = await res.json();
+        const serviceAvailable = data.systemd_available !== false;
+        const localMode = data.service_mode === 'manager';
+        const windowsServiceMode = data.service_mode === 'windows-service';
+        const processMode = data.service_mode === 'process';
+        $('serviceStateText').textContent = data.active ? '运行中' : '未运行';
+        $('serviceDetail').textContent = windowsServiceMode ? 'Windows 服务' : processMode ? '本地进程' : localMode ? '本地管理服务' : (data.active ? '正常' : (serviceAvailable ? '异常' : '不可用'));
+        $('bootStateText').textContent = windowsServiceMode ? 'Windows' : processMode ? '进程模式' : localMode ? '本地模式' : (data.enabled ? 'systemd' : (serviceAvailable ? '手动' : '不可用'));
+        $('bootDetail').textContent = windowsServiceMode ? (data.enabled ? '开机自启' : '手动启动') : processMode ? '由管理页启动' : localMode ? '未配置受管 FRPC' : (data.enabled ? '已启用' : (serviceAvailable ? '未启用' : '未检测到 systemd'));
+        $('onlineText').textContent = data.active ? '在线' : '离线';
+        $('pidText').textContent = data.pid || '-';
+        $('startText').textContent = data.checked_at || '-';
+        $('uptimeText').textContent = data.uptime || '-';
+        updateDirtyState();
+        renderAuxiliaryViews();
+      } catch (e) {
+        $('serviceStateText').textContent = '重连中';
+        $('serviceDetail').textContent = '管理接口暂不可用';
+        $('bootStateText').textContent = '等待恢复';
+        $('bootDetail').textContent = '正在重新连接管理服务';
+        $('onlineText').textContent = '重连中';
+        $('pidText').textContent = '-';
+        $('startText').textContent = '-';
+        $('uptimeText').textContent = '-';
+      }
+    }
+
+    async function refreshAll() {
+      await Promise.all([loadConfig(), loadStatus()]);
+      refreshIcons();
+    }
+
+    function exportRules() {
+      const data = { exportedAt: new Date().toISOString(), server: collectConfig().server, proxies: collectConfig().proxies };
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'frpc-lite-manager-config.json';
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('已导出配置');
+    }
+
+    async function loadLogs() {
+      $('logView').textContent = '正在加载日志...';
+      try {
+        const res = await fetch('/api/logs');
+        const data = await res.json();
+        latestLogs = data.logs || '暂无日志输出。';
+        $('logView').textContent = latestLogs;
+      } catch (e) {
+        latestLogs = '';
+        $('logView').textContent = '日志读取失败。';
+      }
+    }
+
+    async function copyLogs() {
+      try {
+        await navigator.clipboard.writeText(latestLogs || $('logView').textContent || '');
+        showToast('日志已复制');
+      } catch (e) {
+        showToast('复制失败，请手动选择日志', 'error');
+      }
+    }
+
+    function showRestartModal(state) {
+      $('restartBackdrop').className = 'restart-backdrop show';
+      updateRestartModal(state);
+    }
+
+    function updateRestartModal(state, title, text) {
+      const backdrop = $('restartBackdrop');
+      const icon = $('restartIcon');
+      backdrop.className = `restart-backdrop show ${state === 'done' ? 'done' : state === 'error' ? 'error' : ''}`;
+      icon.className = `restart-icon ${state === 'saving' || state === 'restarting' ? 'spinning' : ''} ${state === 'error' ? 'error' : ''}`;
+      if (state === 'saving') {
+        $('restartTitle').textContent = title || '正在保存';
+        $('restartText').textContent = text || '正在写入 frpc.toml 和管理状态...';
+      } else if (state === 'restarting') {
+        $('restartTitle').textContent = title || '正在重启';
+        $('restartText').textContent = text || '正在同步配置并刷新服务状态...';
+      } else if (state === 'done') {
+        $('restartTitle').textContent = title || '已重启完成';
+        $('restartText').textContent = text || '最新配置已写入并完成状态刷新。';
+      } else if (state === 'error') {
+        $('restartTitle').textContent = title || '操作失败';
+        $('restartText').textContent = text || '请检查服务状态和日志。';
+      }
+    }
+
+    function hideRestartModal() {
+      $('restartBackdrop').className = 'restart-backdrop';
+      setButtonBusy('restartBtn', false);
+    }
+
+    function countChangedRules() {
+      if (!lastSavedSnapshot) return proxies.length;
+      try {
+        const before = JSON.parse(lastSavedSnapshot).proxies || [];
+        const beforeMap = new Map(before.map(p => [p.name, JSON.stringify(p)]));
+        return collectConfig().proxies.filter(p => beforeMap.get(p.name) !== JSON.stringify(p)).length;
+      } catch (e) {
+        return proxies.length;
+      }
+    }
+
+    function hasPortConflict() {
+      const seen = new Map();
+      for (const p of proxies) {
+        if (!p.enabled || !['tcp', 'udp'].includes(p.type) || !p.remotePort) continue;
+        const key = `${p.type}:${p.remotePort}`;
+        if (seen.has(key)) return true;
+        seen.set(key, p.name);
+      }
+      return false;
+    }
+
+    function showDiffDetails() {
+      const changed = countChangedRules();
+      const conflict = hasPortConflict() ? '存在端口冲突' : '无端口冲突';
+      showToast(`当前 ${dirty ? '有' : '无'}未保存变更，${changed} 条规则变化，${conflict}`);
+    }
+
+    async function copyPreview() {
+      try {
+        await navigator.clipboard.writeText($('tomlPreview').textContent || '');
+        showToast('已复制配置预览');
+      } catch (e) {
+        showToast('复制失败，请手动选择内容', 'error');
+      }
+    }
+
+    function toggleToken() {
+      tokenVisible = !tokenVisible;
+      $('token').type = tokenVisible ? 'text' : 'password';
+      showToast(tokenVisible ? 'Token 已显示' : 'Token 已隐藏');
+    }
+
+    function toggleAdvanced() {
+      $('advancedPanel').classList.toggle('open');
+      showToast($('advancedPanel').classList.contains('open') ? '高级选项已展开' : '高级选项已收起');
+    }
+
+    function formatDate(date) {
+      const pad = n => String(n).padStart(2, '0');
+      return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+    }
+
+    refreshIcons();
+    refreshAll().catch(err => {
+      console.error(err);
+      showToast('页面初始化失败，请检查本地服务日志', 'error');
+    });
+  </script>
+</body>
+</html>

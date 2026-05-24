@@ -1,15 +1,181 @@
-from flask import Flask, request, jsonify, render_template_string
+from flask import Flask, request, jsonify, render_template, render_template_string
 import json
+import os
+import sys
 import tomllib
 import subprocess
 import socket
+import atexit
+import shutil
+import re
+import time
 from pathlib import Path
 from datetime import datetime
+from threading import Lock
 
 APP = Flask(__name__)
-CONFIG_PATH = Path('/opt/frp/frpc.toml')
-STATE_PATH = Path('/opt/frp/frpc-lite-manager.json')
-SERVICE_NAME = 'frpc.service'
+ROOT_DIR = Path(__file__).resolve().parent
+CONFIG_PATH = Path(os.environ.get('FRPC_CONFIG_PATH', '/opt/frp/frpc.toml'))
+STATE_PATH = Path(os.environ.get('FRPC_MANAGER_STATE_PATH', '/opt/frp/frpc-lite-manager.json'))
+SERVICE_NAME = os.environ.get('FRPC_SERVICE_NAME', 'frpc.service')
+WINDOWS_SERVICE_NAME = os.environ.get('FRPC_WINDOWS_SERVICE_NAME', '')
+FRPC_BIN_PATH = os.environ.get('FRPC_BIN_PATH', '')
+FRPC_PROCESS_PID_PATH = Path(os.environ.get('FRPC_PROCESS_PID_PATH', '.local/frpc.pid'))
+FRPC_PROCESS_LOG_PATH = Path(os.environ.get('FRPC_PROCESS_LOG_PATH', '.local/frpc-process.log'))
+PID_PATH = Path(os.environ.get('FRPC_MANAGER_PID_PATH', '.local/manager.pid'))
+CONSOLE_SERVICE_PID_PATH = Path(os.environ.get('FRPC_CONSOLE_SERVICE_PID_PATH', '.local/console-service.pid'))
+CONSOLE_LOG_PATH = Path(os.environ.get('FRPC_CONSOLE_LOG_PATH', '.local/console.log'))
+MANAGER_LOG_PATH = Path(os.environ.get('FRPC_MANAGER_LOG_PATH', '.local/manager.log'))
+MANAGER_STDOUT_LOG_PATH = Path(os.environ.get('FRPC_MANAGER_STDOUT_LOG_PATH', '.local/manager.stdout.log'))
+MANAGER_STDERR_LOG_PATH = Path(os.environ.get('FRPC_MANAGER_STDERR_LOG_PATH', '.local/manager.stderr.log'))
+MANAGER_HOST = os.environ.get('FRPC_MANAGER_HOST', '0.0.0.0')
+MANAGER_PORT = int(os.environ.get('FRPC_MANAGER_PORT', '9080'))
+MANAGER_STARTED_AT = datetime.now()
+MANAGER_LOCK = Lock()
+MANAGER_METRICS = {
+    'requests': 0,
+    'bytes_in': 0,
+    'bytes_out': 0,
+}
+
+
+def append_manager_log(message: str):
+    try:
+        MANAGER_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+        with MANAGER_LOG_PATH.open('a', encoding='utf-8') as f:
+            f.write(f'[{stamp}] {message}\n')
+    except Exception:
+        pass
+
+
+def read_log_tail(path: Path, max_lines: int = 180) -> str:
+    try:
+        if not path.exists():
+            return ''
+        text = path.read_text(encoding='utf-8', errors='ignore')
+    except Exception:
+        return ''
+    lines = text.splitlines()
+    if len(lines) > max_lines:
+        lines = lines[-max_lines:]
+    return '\n'.join(lines).strip()
+
+
+def build_log_bundle():
+    sections = []
+    for label, path in [
+        ('管理日志', MANAGER_LOG_PATH),
+        ('管理标准输出', MANAGER_STDOUT_LOG_PATH),
+        ('管理标准错误', MANAGER_STDERR_LOG_PATH),
+        ('FRPC 进程日志', FRPC_PROCESS_LOG_PATH),
+    ]:
+        text = read_log_tail(path)
+        if text:
+            sections.append(f'===== {label} ({path}) =====\n{text}')
+
+    if sections:
+        return '\n\n'.join(sections)
+
+    return ''
+
+
+def schedule_manager_restart():
+    script = str(Path(__file__).resolve())
+    root = str(ROOT_DIR)
+    parent_pid = os.getpid()
+    host = MANAGER_HOST
+    port = MANAGER_PORT
+    stdout_path = str(MANAGER_STDOUT_LOG_PATH)
+    stderr_path = str(MANAGER_STDERR_LOG_PATH)
+    helper_code = r'''
+import os
+import signal
+import socket
+import subprocess
+import sys
+import time
+
+parent_pid = int(sys.argv[1])
+script = sys.argv[2]
+root = sys.argv[3]
+host = sys.argv[4]
+port = int(sys.argv[5])
+stdout_path = sys.argv[6]
+stderr_path = sys.argv[7]
+
+def port_is_free():
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        sock.settimeout(0.25)
+        sock.bind((host, port))
+        return True
+    except OSError:
+        return False
+    finally:
+        sock.close()
+
+time.sleep(1.0)
+try:
+    if os.name == 'nt':
+        subprocess.run(['taskkill', '/PID', str(parent_pid), '/F'], capture_output=True, text=True)
+    else:
+        os.kill(parent_pid, signal.SIGTERM)
+except Exception:
+    pass
+
+deadline = time.time() + 20
+while time.time() < deadline:
+    if port_is_free():
+        break
+    time.sleep(0.25)
+
+os.makedirs(os.path.dirname(stdout_path), exist_ok=True)
+env = os.environ.copy()
+env['PYTHONUNBUFFERED'] = '1'
+flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0) if os.name == 'nt' else 0
+with open(stdout_path, 'ab', buffering=0) as stdout, open(stderr_path, 'ab', buffering=0) as stderr:
+    subprocess.Popen([sys.executable, script], cwd=root, env=env, stdout=stdout, stderr=stderr, creationflags=flags)
+'''
+    flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0) if os.name == 'nt' else 0
+    subprocess.Popen(
+        [sys.executable, '-c', helper_code, str(parent_pid), script, root, host, str(port), stdout_path, stderr_path],
+        cwd=str(ROOT_DIR),
+        env=os.environ.copy(),
+        creationflags=flags,
+    )
+    append_manager_log('已安排管理服务重启')
+    return True, '配置已保存；管理服务已安排重启'
+
+
+def remove_pid_file(path: Path):
+    try:
+        if path.exists() and path.read_text(encoding='utf-8').strip() == str(os.getpid()):
+            path.unlink()
+    except Exception:
+        pass
+
+
+def register_pid():
+    try:
+        PID_PATH.parent.mkdir(parents=True, exist_ok=True)
+        PID_PATH.write_text(str(os.getpid()), encoding='utf-8')
+        if os.environ.get('FRPC_CONSOLE_SERVICE_PID_PATH'):
+            CONSOLE_SERVICE_PID_PATH.parent.mkdir(parents=True, exist_ok=True)
+            CONSOLE_SERVICE_PID_PATH.write_text(str(os.getpid()), encoding='utf-8')
+    except Exception:
+        pass
+
+
+def cleanup_pid():
+    remove_pid_file(PID_PATH)
+    if os.environ.get('FRPC_CONSOLE_SERVICE_PID_PATH'):
+        remove_pid_file(CONSOLE_SERVICE_PID_PATH)
+
+
+register_pid()
+atexit.register(cleanup_pid)
+append_manager_log(f'管理服务已启动，PID {os.getpid()}，监听 {MANAGER_HOST}:{MANAGER_PORT}')
 
 HTML = r'''<!doctype html>
 <html lang="zh-CN">
@@ -561,7 +727,7 @@ def build_toml(server: dict, proxies: list):
         lines.append(f'type = "{p["type"]}"')
         lines.append(f'localIP = "{p["localIP"]}"')
         lines.append(f'localPort = {int(p["localPort"])}')
-        if p['type'] == 'tcp':
+        if p['type'] in ('tcp', 'udp'):
             lines.append(f'remotePort = {int(p["remotePort"])}')
         elif p['type'] in ('http', 'https'):
             domains = ', '.join(f'"{d}"' for d in p.get('customDomains', []) if d)
@@ -601,8 +767,8 @@ def validate_payload(server: dict, proxies: list):
         else:
             seen_names.add(name)
 
-        if p['type'] not in ('tcp', 'http', 'https'):
-            errors.append(label + '协议必须是 tcp/http/https')
+        if p['type'] not in ('tcp', 'udp', 'http', 'https'):
+            errors.append(label + '协议必须是 tcp/udp/http/https')
         if not p['localIP']:
             errors.append(label + '本地地址不能为空')
 
@@ -616,8 +782,8 @@ def validate_payload(server: dict, proxies: list):
             continue
         if not p['localPort']:
             errors.append(label + '本地端口不能为空')
-        if p['type'] == 'tcp' and not p['remotePort']:
-            errors.append(label + 'TCP 规则必须填写远端端口')
+        if p['type'] in ('tcp', 'udp') and not p['remotePort']:
+            errors.append(label + 'TCP/UDP 规则必须填写远端端口')
         if p['type'] in ('http', 'https') and not p['customDomains']:
             errors.append(label + 'HTTP/HTTPS 规则必须至少填写一个域名')
 
@@ -625,13 +791,303 @@ def validate_payload(server: dict, proxies: list):
 
 
 def run_cmd(args):
-    p = subprocess.run(args, capture_output=True, text=True)
-    return p.returncode, p.stdout.strip(), p.stderr.strip()
+    try:
+        kwargs = {'capture_output': True, 'text': True, 'timeout': 12}
+        if os.name == 'nt':
+            kwargs['creationflags'] = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+        p = subprocess.run(args, **kwargs)
+        return p.returncode, p.stdout.strip(), p.stderr.strip()
+    except FileNotFoundError:
+        return 127, '', f'{args[0]} not found'
+    except subprocess.TimeoutExpired:
+        return 124, '', f'command timed out: {" ".join(args)}'
+
+
+def has_command(command: str) -> bool:
+    return shutil.which(command) is not None
+
+
+def read_pid(path: Path):
+    try:
+        if path.exists():
+            return int(path.read_text(encoding='utf-8').strip())
+    except Exception:
+        pass
+    return None
+
+
+def write_pid(path: Path, pid):
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if pid:
+            path.write_text(str(pid), encoding='utf-8')
+        elif path.exists():
+            path.unlink()
+    except Exception:
+        pass
+
+
+def process_is_running(pid):
+    if not pid:
+        return False
+    if os.name == 'nt':
+        code, out, _ = run_cmd(['tasklist', '/FI', f'PID eq {pid}', '/NH'])
+        return code == 0 and str(pid) in out
+    try:
+        os.kill(pid, 0)
+        return True
+    except Exception:
+        return False
+
+
+def windows_service_candidate():
+    if WINDOWS_SERVICE_NAME:
+        return WINDOWS_SERVICE_NAME
+    if SERVICE_NAME and not SERVICE_NAME.endswith('.service'):
+        return SERVICE_NAME
+    return 'frpc'
+
+
+def parse_windows_service_status(text: str):
+    state = ''
+    pid = ''
+    match = re.search(r'STATE\s*:\s*\d+\s+(\w+)', text)
+    if match:
+        state = match.group(1).upper()
+    pid_match = re.search(r'PID\s*:\s*(\d+)', text)
+    if pid_match:
+        pid = pid_match.group(1)
+    return state, pid
+
+
+def get_windows_service_status():
+    name = windows_service_candidate()
+    code, out, err = run_cmd(['sc.exe', 'queryex', name])
+    if code != 0:
+        return {
+            'installed': False,
+            'name': name,
+            'message': err or out or f'Windows 服务 {name} 未安装',
+        }
+
+    state, pid = parse_windows_service_status(out)
+    qc_code, qc_out, _ = run_cmd(['sc.exe', 'qc', name])
+    enabled = qc_code == 0 and 'AUTO_START' in qc_out
+    return {
+        'installed': True,
+        'name': name,
+        'state': state,
+        'pid': pid,
+        'active': state == 'RUNNING',
+        'enabled': enabled,
+        'message': out,
+    }
+
+
+def wait_windows_service_state(name: str, desired: str, timeout: float = 15):
+    deadline = time.time() + timeout
+    desired = desired.upper()
+    while time.time() < deadline:
+        status = get_windows_service_status()
+        if status.get('installed') and status.get('name') == name and status.get('state') == desired:
+            return True
+        time.sleep(0.5)
+    return False
+
+
+def restart_windows_service():
+    status = get_windows_service_status()
+    if not status.get('installed'):
+        return False, status.get('message') or 'Windows 服务未安装'
+
+    name = status['name']
+    if status.get('active'):
+        stop_code, stop_out, stop_err = run_cmd(['sc.exe', 'stop', name])
+        if stop_code != 0 and '1062' not in (stop_out + stop_err):
+            return False, stop_err or stop_out or f'{name} 停止失败'
+        if not wait_windows_service_state(name, 'STOPPED'):
+            return False, f'{name} 停止超时'
+
+    start_code, start_out, start_err = run_cmd(['sc.exe', 'start', name])
+    if start_code != 0:
+        return False, start_err or start_out or f'{name} 启动失败'
+    if not wait_windows_service_state(name, 'RUNNING'):
+        return False, f'{name} 启动超时'
+    append_manager_log(f'Windows 服务 {name} 已重启')
+    return True, f'{name} 已重启'
+
+
+def find_frpc_binary():
+    candidates = []
+    if FRPC_BIN_PATH:
+        candidates.append(Path(FRPC_BIN_PATH))
+    candidates.extend([
+        ROOT_DIR / '.local' / ('frpc.exe' if os.name == 'nt' else 'frpc'),
+        ROOT_DIR / 'bin' / ('frpc.exe' if os.name == 'nt' else 'frpc'),
+        ROOT_DIR / ('frpc.exe' if os.name == 'nt' else 'frpc'),
+    ])
+    for candidate in candidates:
+        if candidate.exists():
+            return candidate
+    found = shutil.which('frpc.exe' if os.name == 'nt' else 'frpc')
+    return Path(found) if found else None
+
+
+def stop_frpc_process():
+    pid = read_pid(FRPC_PROCESS_PID_PATH)
+    if not process_is_running(pid):
+        write_pid(FRPC_PROCESS_PID_PATH, None)
+        return
+    if os.name == 'nt':
+        run_cmd(['taskkill', '/PID', str(pid), '/T', '/F'])
+    else:
+        try:
+            os.kill(pid, 15)
+        except Exception:
+            pass
+    for _ in range(20):
+        if not process_is_running(pid):
+            write_pid(FRPC_PROCESS_PID_PATH, None)
+            append_manager_log(f'FRPC 进程 {pid} 已停止')
+            return
+        time.sleep(0.25)
+
+
+def start_frpc_process():
+    binary = find_frpc_binary()
+    if not binary:
+        return False, '未找到 frpc 可执行文件，请配置 FRPC_BIN_PATH 或放置 frpc.exe'
+
+    FRPC_PROCESS_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+    log = FRPC_PROCESS_LOG_PATH.open('ab')
+    try:
+        kwargs = {
+            'cwd': str(ROOT_DIR),
+            'stdout': log,
+            'stderr': subprocess.STDOUT,
+        }
+        if os.name == 'nt':
+            kwargs['creationflags'] = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+        process = subprocess.Popen([str(binary), '-c', str(CONFIG_PATH)], **kwargs)
+        write_pid(FRPC_PROCESS_PID_PATH, process.pid)
+        append_manager_log(f'FRPC 进程已启动，PID {process.pid}')
+        return True, f'frpc 已启动，PID {process.pid}'
+    except Exception as e:
+        return False, f'frpc 启动失败：{e}'
+
+
+def restart_frpc_process():
+    stop_frpc_process()
+    return start_frpc_process()
+
+
+def frpc_process_status():
+    pid = read_pid(FRPC_PROCESS_PID_PATH)
+    active = process_is_running(pid)
+    return {
+        'active': active,
+        'enabled': False,
+        'systemd_available': False,
+        'service_mode': 'process',
+        'serviceName': 'frpc.exe' if os.name == 'nt' else 'frpc',
+        'summary': 'FRPC local process is running' if active else 'FRPC local process is not running',
+        'pid': str(pid) if active and pid else '',
+        'uptime': '',
+        'message': '本地 frpc 进程模式',
+        'checked_at': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+    }
+
+
+def manager_status_payload(message: str = ''):
+    with MANAGER_LOCK:
+        metrics = dict(MANAGER_METRICS)
+    return {
+        'active': True,
+        'enabled': False,
+        'systemd_available': False,
+        'service_mode': 'manager',
+        'serviceName': 'FRPC Lite Manager',
+        'summary': 'FRPC Lite Manager is running in local process mode',
+        'pid': str(os.getpid()),
+        'uptime': format_uptime(datetime.now() - MANAGER_STARTED_AT),
+        'message': message or '当前环境未检测到 systemd，显示本地管理服务状态',
+        'requests': metrics['requests'],
+        'bytesIn': metrics['bytes_in'],
+        'bytesOut': metrics['bytes_out'],
+        'checked_at': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+    }
+
+
+def format_uptime(delta):
+    total = max(0, int(delta.total_seconds()))
+    days, remainder = divmod(total, 86400)
+    hours, remainder = divmod(remainder, 3600)
+    minutes, seconds = divmod(remainder, 60)
+    if days:
+        return f'{days} 天 {hours:02d} 小时 {minutes:02d} 分钟 {seconds:02d} 秒'
+    if hours:
+        return f'{hours} 小时 {minutes:02d} 分钟 {seconds:02d} 秒'
+    return f'{minutes} 分钟 {seconds:02d} 秒'
+
+
+@APP.before_request
+def track_request_metrics():
+    with MANAGER_LOCK:
+      MANAGER_METRICS['requests'] += 1
+      if request.content_length:
+          MANAGER_METRICS['bytes_in'] += int(request.content_length)
+
+
+@APP.after_request
+def track_response_metrics(response):
+    try:
+        size = response.calculate_content_length()
+        if size is None:
+            size = len(response.get_data())
+    except Exception:
+        size = 0
+    with MANAGER_LOCK:
+        MANAGER_METRICS['bytes_out'] += int(size or 0)
+    return response
+
+
+@APP.get('/api/console/status')
+def console_status_api():
+    with MANAGER_LOCK:
+        metrics = dict(MANAGER_METRICS)
+    return jsonify({
+        'ok': True,
+        'serviceName': 'FRPC Lite Manager',
+        'version': '1.0.0',
+        'host': os.environ.get('FRPC_MANAGER_HOST', '0.0.0.0'),
+        'port': int(os.environ.get('FRPC_MANAGER_PORT', '9080')),
+        'startedAt': MANAGER_STARTED_AT.strftime('%Y-%m-%d %H:%M:%S'),
+        'uptime': format_uptime(datetime.now() - MANAGER_STARTED_AT),
+        'requests': metrics['requests'],
+        'bytesIn': metrics['bytes_in'],
+        'bytesOut': metrics['bytes_out'],
+    })
+
+
+def parse_systemd_status(text):
+    info = {'summary': '', 'pid': '', 'uptime': ''}
+    for line in text.splitlines():
+        stripped = line.strip()
+        if 'Active:' in stripped and not info['summary']:
+            info['summary'] = stripped
+            marker = ' ago'
+            if marker in stripped and ';' in stripped:
+                after_semicolon = stripped.split(';', 1)[1].strip()
+                info['uptime'] = after_semicolon.split(marker, 1)[0].strip()
+        elif stripped.startswith('Main PID:'):
+            value = stripped.split(':', 1)[1].strip()
+            info['pid'] = value.split()[0] if value else ''
+    return info
 
 
 @APP.get('/')
 def index():
-    return render_template_string(HTML)
+    return render_template('index.html')
 
 
 @APP.get('/api/config')
@@ -672,6 +1128,7 @@ def save_config_api():
         CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
         CONFIG_PATH.write_text(text, encoding='utf-8')
         save_state(server, proxies)
+        append_manager_log(f'配置已保存，规则数 {len(proxies)}')
         return jsonify({'ok': True, 'message': '配置已保存', 'toml': text, **result})
     except Exception as e:
         return jsonify({'ok': False, 'message': f'保存失败：{e}'}), 500
@@ -679,30 +1136,110 @@ def save_config_api():
 
 @APP.post('/api/restart')
 def restart_api():
+    if os.name == 'nt':
+        service_status = get_windows_service_status()
+        if service_status.get('installed'):
+            ok, message = restart_windows_service()
+            if not ok:
+                return jsonify({'ok': False, 'message': message, 'service_mode': 'windows-service'}), 500
+            return jsonify({'ok': True, 'message': message, 'service_mode': 'windows-service', 'restarted': True})
+
+        if find_frpc_binary():
+            ok, message = restart_frpc_process()
+            if not ok:
+                return jsonify({'ok': False, 'message': message, 'service_mode': 'process'}), 500
+            return jsonify({'ok': True, 'message': message, 'service_mode': 'process', 'restarted': True})
+
+        ok, message = schedule_manager_restart()
+        return jsonify({'ok': ok, 'message': message, 'service_mode': 'manager', 'restarted': ok, 'restart_target': 'manager' if ok else 'manager'}), (200 if ok else 500)
+
+    if not has_command('systemctl'):
+        if find_frpc_binary():
+            ok, message = restart_frpc_process()
+            if not ok:
+                return jsonify({'ok': False, 'message': message, 'service_mode': 'process'}), 500
+            return jsonify({'ok': True, 'message': message, 'service_mode': 'process', 'restarted': True})
+
+        ok, message = schedule_manager_restart()
+        return jsonify({'ok': ok, 'message': message, 'service_mode': 'manager', 'restarted': ok, 'restart_target': 'manager' if ok else 'manager'}), (200 if ok else 500)
+
     code, out, err = run_cmd(['systemctl', 'restart', SERVICE_NAME])
     if code != 0:
-        return jsonify({'ok': False, 'message': err or out or '重启失败'}), 500
+        return jsonify({'ok': False, 'message': err or out or '重启失败', 'code': code}), 500
     return jsonify({'ok': True, 'message': 'frpc 已重启'})
 
 
 @APP.get('/api/status')
 def status_api():
-    _, active_out, _ = run_cmd(['systemctl', 'is-active', SERVICE_NAME])
-    _, enabled_out, _ = run_cmd(['systemctl', 'is-enabled', SERVICE_NAME])
-    _, stat_out, stat_err = run_cmd(['systemctl', 'status', SERVICE_NAME, '--no-pager', '--full'])
-    summary = ''
-    for line in (stat_out or stat_err).splitlines():
-        if 'Active:' in line:
-            summary = line.strip()
-            break
-    return jsonify({'active': active_out.strip() == 'active', 'enabled': enabled_out.strip() == 'enabled', 'summary': summary, 'checked_at': datetime.now().strftime('%Y-%m-%d %H:%M:%S')})
+    if os.name == 'nt':
+        service_status = get_windows_service_status()
+        if service_status.get('installed'):
+            return jsonify({
+                'active': service_status.get('active', False),
+                'enabled': service_status.get('enabled', False),
+                'systemd_available': False,
+                'service_mode': 'windows-service',
+                'serviceName': service_status.get('name'),
+                'summary': service_status.get('state') or '',
+                'pid': service_status.get('pid') or '',
+                'uptime': '',
+                'message': service_status.get('message') or '',
+                'checked_at': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+            })
+
+        if find_frpc_binary() or FRPC_PROCESS_PID_PATH.exists():
+            return jsonify(frpc_process_status())
+
+        return jsonify(manager_status_payload('未检测到 Windows 服务或 frpc.exe，当前显示本地管理服务状态'))
+
+    if not has_command('systemctl'):
+        if find_frpc_binary() or FRPC_PROCESS_PID_PATH.exists():
+            return jsonify(frpc_process_status())
+        return jsonify(manager_status_payload())
+
+    active_code, active_out, active_err = run_cmd(['systemctl', 'is-active', SERVICE_NAME])
+    enabled_code, enabled_out, enabled_err = run_cmd(['systemctl', 'is-enabled', SERVICE_NAME])
+    stat_code, stat_out, stat_err = run_cmd(['systemctl', 'status', SERVICE_NAME, '--no-pager', '--full'])
+    systemd_available = all(code != 127 for code in (active_code, enabled_code, stat_code))
+    if not systemd_available:
+        return jsonify(manager_status_payload(stat_err or active_err or enabled_err))
+
+    status_info = parse_systemd_status(stat_out or stat_err)
+    return jsonify({
+        'active': active_out.strip() == 'active',
+        'enabled': enabled_out.strip() == 'enabled',
+        'systemd_available': systemd_available,
+        'service_mode': 'systemd',
+        'serviceName': SERVICE_NAME,
+        'summary': status_info['summary'],
+        'pid': status_info['pid'],
+        'uptime': status_info['uptime'],
+        'message': stat_err or active_err or enabled_err,
+        'checked_at': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+    })
 
 
 @APP.get('/api/logs')
 def logs_api():
-    _, out, err = run_cmd(['journalctl', '-u', SERVICE_NAME, '--no-pager', '-n', '120'])
-    return jsonify({'logs': out or err})
+    local_logs = build_log_bundle()
+    if local_logs.strip():
+        return jsonify({'logs': local_logs})
+
+    if has_command('journalctl'):
+        _, out, err = run_cmd(['journalctl', '-u', SERVICE_NAME, '--no-pager', '-n', '120'])
+        return jsonify({'logs': out or err})
+
+    return jsonify({'logs': '\n'.join([
+        '当前环境未找到可读取的本地日志文件。',
+        f'管理服务 PID: {os.getpid()}',
+        f'启动时间: {MANAGER_STARTED_AT.strftime("%Y-%m-%d %H:%M:%S")}',
+        f'配置文件: {CONFIG_PATH}',
+        f'状态文件: {STATE_PATH}',
+    ])})
 
 
 if __name__ == '__main__':
-    APP.run(host='0.0.0.0', port=9080)
+    APP.run(
+        host=os.environ.get('FRPC_MANAGER_HOST', '0.0.0.0'),
+        port=int(os.environ.get('FRPC_MANAGER_PORT', '9080')),
+    )
