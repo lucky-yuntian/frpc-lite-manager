@@ -37,6 +37,9 @@ MANAGER_METRICS = {
     'bytes_in': 0,
     'bytes_out': 0,
 }
+DEFAULT_SETTINGS = {
+    'portLimit': 30,
+}
 
 
 def append_manager_log(message: str):
@@ -691,23 +694,43 @@ def parse_config_text(text: str):
     return server, proxies
 
 
+def normalize_settings(settings: dict | None = None):
+    if not isinstance(settings, dict):
+        settings = {}
+    settings = settings or {}
+    normalized = dict(DEFAULT_SETTINGS)
+    try:
+        port_limit = int(settings.get('portLimit', DEFAULT_SETTINGS['portLimit']))
+        if port_limit < 1 or port_limit > 65535:
+            raise ValueError()
+        normalized['portLimit'] = port_limit
+    except (TypeError, ValueError):
+        normalized['portLimit'] = DEFAULT_SETTINGS['portLimit']
+    return normalized
+
+
 def load_state():
     if STATE_PATH.exists():
         try:
             data = json.loads(STATE_PATH.read_text(encoding='utf-8'))
             server = data.get('server', {})
             proxies = [normalize_rule(p) for p in data.get('proxies', [])]
-            return server, proxies
+            settings = normalize_settings(data.get('settings', {}))
+            return server, proxies, settings
         except Exception:
             pass
     text = CONFIG_PATH.read_text(encoding='utf-8') if CONFIG_PATH.exists() else ''
     server, proxies = parse_config_text(text) if text else ({}, [])
-    return server, proxies
+    return server, proxies, normalize_settings()
 
 
-def save_state(server: dict, proxies: list):
+def save_state(server: dict, proxies: list, settings: dict | None = None):
     STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
-    payload = {'server': server, 'proxies': [normalize_rule(p) for p in proxies]}
+    payload = {
+        'server': server,
+        'proxies': [normalize_rule(p) for p in proxies],
+        'settings': normalize_settings(settings),
+    }
     STATE_PATH.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding='utf-8')
 
 
@@ -902,19 +925,51 @@ def restart_windows_service():
 
     name = status['name']
     if status.get('active'):
-        stop_code, stop_out, stop_err = run_cmd(['sc.exe', 'stop', name])
-        if stop_code != 0 and '1062' not in (stop_out + stop_err):
-            return False, stop_err or stop_out or f'{name} 停止失败'
-        if not wait_windows_service_state(name, 'STOPPED'):
-            return False, f'{name} 停止超时'
+        ok, message = stop_windows_service()
+        if not ok:
+            return ok, message
+
+    ok, message = start_windows_service()
+    if not ok:
+        return ok, message
+    append_manager_log(f'Windows 服务 {name} 已重启')
+    return True, f'{name} 已重启'
+
+
+def start_windows_service():
+    status = get_windows_service_status()
+    if not status.get('installed'):
+        return False, status.get('message') or 'Windows 服务未安装'
+
+    name = status['name']
+    if status.get('active'):
+        return True, f'{name} 已在运行'
 
     start_code, start_out, start_err = run_cmd(['sc.exe', 'start', name])
     if start_code != 0:
         return False, start_err or start_out or f'{name} 启动失败'
     if not wait_windows_service_state(name, 'RUNNING'):
         return False, f'{name} 启动超时'
-    append_manager_log(f'Windows 服务 {name} 已重启')
-    return True, f'{name} 已重启'
+    append_manager_log(f'Windows 服务 {name} 已启动')
+    return True, f'{name} 已启动'
+
+
+def stop_windows_service():
+    status = get_windows_service_status()
+    if not status.get('installed'):
+        return False, status.get('message') or 'Windows 服务未安装'
+
+    name = status['name']
+    if not status.get('active'):
+        return True, f'{name} 未运行'
+
+    stop_code, stop_out, stop_err = run_cmd(['sc.exe', 'stop', name])
+    if stop_code != 0 and '1062' not in (stop_out + stop_err):
+        return False, stop_err or stop_out or f'{name} 停止失败'
+    if not wait_windows_service_state(name, 'STOPPED'):
+        return False, f'{name} 停止超时'
+    append_manager_log(f'Windows 服务 {name} 已停止')
+    return True, f'{name} 已停止'
 
 
 def find_frpc_binary():
@@ -933,27 +988,11 @@ def find_frpc_binary():
     return Path(found) if found else None
 
 
-def stop_frpc_process():
-    pid = read_pid(FRPC_PROCESS_PID_PATH)
-    if not process_is_running(pid):
-        write_pid(FRPC_PROCESS_PID_PATH, None)
-        return
-    if os.name == 'nt':
-        run_cmd(['taskkill', '/PID', str(pid), '/T', '/F'])
-    else:
-        try:
-            os.kill(pid, 15)
-        except Exception:
-            pass
-    for _ in range(20):
-        if not process_is_running(pid):
-            write_pid(FRPC_PROCESS_PID_PATH, None)
-            append_manager_log(f'FRPC 进程 {pid} 已停止')
-            return
-        time.sleep(0.25)
-
-
 def start_frpc_process():
+    pid = read_pid(FRPC_PROCESS_PID_PATH)
+    if process_is_running(pid):
+        return True, f'frpc 已在运行，PID {pid}'
+
     binary = find_frpc_binary()
     if not binary:
         return False, '未找到 frpc 可执行文件，请配置 FRPC_BIN_PATH 或放置 frpc.exe'
@@ -976,9 +1015,70 @@ def start_frpc_process():
         return False, f'frpc 启动失败：{e}'
 
 
+def stop_frpc_process():
+    pid = read_pid(FRPC_PROCESS_PID_PATH)
+    if not process_is_running(pid):
+        write_pid(FRPC_PROCESS_PID_PATH, None)
+        return True, 'frpc 未运行'
+    if os.name == 'nt':
+        run_cmd(['taskkill', '/PID', str(pid), '/T', '/F'])
+    else:
+        try:
+            os.kill(pid, 15)
+        except Exception:
+            pass
+    for _ in range(20):
+        if not process_is_running(pid):
+            write_pid(FRPC_PROCESS_PID_PATH, None)
+            append_manager_log(f'FRPC 进程 {pid} 已停止')
+            return True, f'frpc 已停止，PID {pid}'
+        time.sleep(0.25)
+    return False, f'frpc 停止超时，PID {pid}'
+
+
 def restart_frpc_process():
-    stop_frpc_process()
+    ok, message = stop_frpc_process()
+    if not ok:
+        return ok, message
     return start_frpc_process()
+
+
+def start_managed_frpc():
+    if os.name == 'nt':
+        service_status = get_windows_service_status()
+        if service_status.get('installed'):
+            ok, message = start_windows_service()
+            return ok, message, 'windows-service'
+        ok, message = start_frpc_process()
+        return ok, message, 'process'
+
+    if has_command('systemctl'):
+        code, out, err = run_cmd(['systemctl', 'start', SERVICE_NAME])
+        if code != 0:
+            return False, err or out or 'frpc.service 启动失败', 'systemd'
+        return True, 'frpc.service 已启动', 'systemd'
+
+    ok, message = start_frpc_process()
+    return ok, message, 'process'
+
+
+def stop_managed_frpc():
+    if os.name == 'nt':
+        service_status = get_windows_service_status()
+        if service_status.get('installed'):
+            ok, message = stop_windows_service()
+            return ok, message, 'windows-service'
+        ok, message = stop_frpc_process()
+        return ok, message, 'process'
+
+    if has_command('systemctl'):
+        code, out, err = run_cmd(['systemctl', 'stop', SERVICE_NAME])
+        if code != 0:
+            return False, err or out or 'frpc.service 停止失败', 'systemd'
+        return True, 'frpc.service 已停止', 'systemd'
+
+    ok, message = stop_frpc_process()
+    return ok, message, 'process'
 
 
 def frpc_process_status():
@@ -992,7 +1092,7 @@ def frpc_process_status():
         'serviceName': 'frpc.exe' if os.name == 'nt' else 'frpc',
         'summary': 'FRPC local process is running' if active else 'FRPC local process is not running',
         'pid': str(pid) if active and pid else '',
-        'uptime': '',
+        'uptime': format_uptime(datetime.now() - MANAGER_STARTED_AT) if active else '',
         'message': '本地 frpc 进程模式',
         'checked_at': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
     }
@@ -1055,6 +1155,7 @@ def track_response_metrics(response):
 def console_status_api():
     with MANAGER_LOCK:
         metrics = dict(MANAGER_METRICS)
+    frpc = current_frpc_status()
     return jsonify({
         'ok': True,
         'serviceName': 'FRPC Lite Manager',
@@ -1066,7 +1167,51 @@ def console_status_api():
         'requests': metrics['requests'],
         'bytesIn': metrics['bytes_in'],
         'bytesOut': metrics['bytes_out'],
+        'frpc': frpc,
     })
+
+
+@APP.post('/api/console/frpc/start')
+def console_frpc_start_api():
+    ok, message, mode = start_managed_frpc()
+    return jsonify({'ok': ok, 'message': message, 'service_mode': mode, 'status': current_frpc_status()}), (200 if ok else 500)
+
+
+@APP.post('/api/console/frpc/stop')
+def console_frpc_stop_api():
+    ok, message, mode = stop_managed_frpc()
+    return jsonify({'ok': ok, 'message': message, 'service_mode': mode, 'status': current_frpc_status()}), (200 if ok else 500)
+
+
+def current_frpc_status():
+    if os.name == 'nt':
+        service_status = get_windows_service_status()
+        if service_status.get('installed'):
+            return {
+                'active': service_status.get('active', False),
+                'enabled': service_status.get('enabled', False),
+                'service_mode': 'windows-service',
+                'serviceName': service_status.get('name'),
+                'summary': service_status.get('state') or '',
+                'pid': service_status.get('pid') or '',
+                'message': service_status.get('message') or '',
+            }
+        return frpc_process_status()
+
+    if has_command('systemctl'):
+        active_code, active_out, active_err = run_cmd(['systemctl', 'is-active', SERVICE_NAME])
+        enabled_code, enabled_out, enabled_err = run_cmd(['systemctl', 'is-enabled', SERVICE_NAME])
+        return {
+            'active': active_out.strip() == 'active',
+            'enabled': enabled_out.strip() == 'enabled',
+            'service_mode': 'systemd',
+            'serviceName': SERVICE_NAME,
+            'summary': active_out.strip() or active_err,
+            'pid': '',
+            'message': enabled_err or active_err,
+        }
+
+    return frpc_process_status()
 
 
 def parse_systemd_status(text):
@@ -1092,9 +1237,9 @@ def index():
 
 @APP.get('/api/config')
 def get_config():
-    server, proxies = load_state()
+    server, proxies, settings = load_state()
     text = CONFIG_PATH.read_text(encoding='utf-8') if CONFIG_PATH.exists() else ''
-    return jsonify({'server': server, 'proxies': proxies, 'toml': text})
+    return jsonify({'server': server, 'proxies': proxies, 'settings': settings, 'toml': text})
 
 
 @APP.post('/api/build-toml')
@@ -1120,6 +1265,17 @@ def save_config_api():
     data = request.get_json(force=True)
     server = data.get('server', {})
     proxies = data.get('proxies', [])
+    raw_settings = data.get('settings', {})
+    settings = normalize_settings(raw_settings)
+    try:
+        requested_port_limit = int((raw_settings if isinstance(raw_settings, dict) else {}).get('portLimit', DEFAULT_SETTINGS['portLimit']))
+    except (TypeError, ValueError):
+        requested_port_limit = 0
+    if requested_port_limit != settings['portLimit']:
+        return jsonify({
+            'ok': False,
+            'message': '端口最大限制数必须是 1-65535 之间的数字'
+        }), 400
     result = validate_payload(server, proxies)
     if result['errors']:
         return jsonify({'ok': False, 'message': '配置校验未通过', **result}), 400
@@ -1127,9 +1283,9 @@ def save_config_api():
         text = build_toml(server, proxies)
         CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
         CONFIG_PATH.write_text(text, encoding='utf-8')
-        save_state(server, proxies)
+        save_state(server, proxies, settings)
         append_manager_log(f'配置已保存，规则数 {len(proxies)}')
-        return jsonify({'ok': True, 'message': '配置已保存', 'toml': text, **result})
+        return jsonify({'ok': True, 'message': '配置已保存', 'settings': settings, 'toml': text, **result})
     except Exception as e:
         return jsonify({'ok': False, 'message': f'保存失败：{e}'}), 500
 
@@ -1182,7 +1338,7 @@ def status_api():
                 'serviceName': service_status.get('name'),
                 'summary': service_status.get('state') or '',
                 'pid': service_status.get('pid') or '',
-                'uptime': '',
+                'uptime': format_uptime(datetime.now() - MANAGER_STARTED_AT) if service_status.get('active', False) else '',
                 'message': service_status.get('message') or '',
                 'checked_at': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
             })

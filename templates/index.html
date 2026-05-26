@@ -67,9 +67,11 @@
     }
     .app-shell.sidebar-collapsed .sidebar {
       padding-inline: 10px;
+      align-items: center;
     }
     .app-shell.sidebar-collapsed .brand span,
     .app-shell.sidebar-collapsed .nav-item span:not(.badge),
+    .app-shell.sidebar-collapsed .nav-item .badge,
     .app-shell.sidebar-collapsed .nav-child span:last-child,
     .app-shell.sidebar-collapsed .nav-section-head span,
     .app-shell.sidebar-collapsed .nav-section-head .chev,
@@ -83,12 +85,45 @@
       justify-content: center;
       padding-inline: 0;
     }
+    .app-shell.sidebar-collapsed .nav {
+      width: 100%;
+      justify-items: center;
+    }
+    .app-shell.sidebar-collapsed .nav-item,
+    .app-shell.sidebar-collapsed .collapse-btn,
+    .app-shell.sidebar-collapsed .nav-section-head,
+    .app-shell.sidebar-collapsed .nav-child {
+      width: 42px;
+      min-width: 42px;
+      height: 42px;
+      min-height: 42px;
+      gap: 0;
+    }
     .app-shell.sidebar-collapsed .nav-section {
-      padding: 6px;
+      width: 54px;
+      padding: 5px;
+      display: grid;
+      justify-items: center;
+      gap: 5px;
+      background: #fff;
     }
     .app-shell.sidebar-collapsed .nav-child {
       justify-content: center;
       padding-inline: 0;
+    }
+    .app-shell.sidebar-collapsed .nav-child.active,
+    .app-shell.sidebar-collapsed .nav-item.active {
+      background: #edf3fb;
+      box-shadow: inset 0 0 0 1px #dce7f5;
+    }
+    .app-shell.sidebar-collapsed .nav-child .dot {
+      width: 6px;
+      height: 6px;
+    }
+    .app-shell.sidebar-collapsed .nav-item:hover,
+    .app-shell.sidebar-collapsed .nav-child:hover,
+    .app-shell.sidebar-collapsed .collapse-btn:hover {
+      transform: translateY(-1px);
     }
 
     .sidebar {
@@ -177,18 +212,24 @@
     }
     .nav-section-head .chev { margin-left: auto; color: var(--muted); }
     .nav-child {
+      margin-top: 5px;
       padding-left: 28px;
       font-weight: 600;
       color: var(--muted);
     }
+    .nav-section-head + .nav-child {
+      margin-top: 8px;
+    }
     .nav-child.active {
-      background: #eef1f5;
+      background: #f4f7fb;
       color: var(--text);
+      box-shadow: inset 0 0 0 1px #e7edf5;
     }
     .nav-item.active {
-      background: #eef1f5;
+      background: #edf3fb;
       color: var(--text);
       font-weight: 700;
+      box-shadow: inset 0 0 0 1px #dce7f5;
     }
     .nav-child .dot {
       width: 5px;
@@ -330,16 +371,7 @@
     }
     .workspace {
       min-width: 0;
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) 318px;
-      gap: 14px;
-      transition: grid-template-columns .24s cubic-bezier(.22, 1, .36, 1), padding .24s cubic-bezier(.22, 1, .36, 1);
-    }
-    .workspace.drawer-hidden {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .workspace.drawer-hidden .drawer {
-      display: none;
+      display: block;
     }
     .content {
       min-width: 0;
@@ -348,7 +380,7 @@
       align-content: start;
     }
     .panel,
-    .drawer,
+    .rule-modal,
     .right-panel {
       background: var(--panel);
       border: 1px solid var(--line);
@@ -824,32 +856,62 @@
       background: #fbfcfe;
     }
 
-    .drawer {
-      padding: 16px;
-      min-width: 0;
-      align-self: start;
+    .rule-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      display: none;
+      place-items: center;
+      padding: 28px;
+      background: rgba(248, 250, 252, .68);
+      backdrop-filter: blur(16px) saturate(1.08);
     }
-    .drawer.empty-editor .drawer-grid,
-    .drawer.empty-editor .drawer-actions,
-    .drawer.empty-editor .warn-box {
-      opacity: .45;
+    .rule-modal-backdrop.show {
+      display: grid;
+      animation: modalFade .18s ease both;
     }
-    .drawer-head {
+    .rule-modal {
+      width: min(720px, calc(100vw - 40px));
+      max-height: min(760px, calc(100vh - 54px));
+      overflow: hidden;
+      padding: 18px;
+      background: rgba(255, 255, 255, .96);
+      border-color: rgba(221, 229, 240, .95);
+      box-shadow: 0 30px 80px rgba(17, 24, 39, .18);
+      transform: translateY(12px) scale(.985);
+      animation: modalLift .26s cubic-bezier(.22, 1, .36, 1) both;
+    }
+    .rule-modal-head {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 17px;
+      gap: 14px;
+      margin-bottom: 16px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--line);
     }
-    .drawer-title {
+    .rule-modal-title {
       font-size: 16px;
       font-weight: 700;
     }
-    .drawer-grid {
+    .rule-modal-subtitle {
+      margin-top: 4px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .rule-modal-body {
+      max-height: calc(min(760px, 100vh - 54px) - 150px);
+      overflow: auto;
+      padding-right: 4px;
+    }
+    .rule-modal-grid {
       display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 13px;
     }
-    .drawer .input,
-    .drawer .select { height: 38px; }
+    .rule-modal .input,
+    .rule-modal .select { height: 40px; }
+    .rule-modal .field.full { grid-column: 1 / -1; }
     .tag-editor {
       display: flex;
       flex-wrap: wrap;
@@ -876,7 +938,7 @@
     button.tag-chip:active {
       transform: translateY(1px);
     }
-    .drawer-actions {
+    .rule-modal-actions {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 12px;
@@ -1134,6 +1196,32 @@
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 14px;
     }
+    .setting-control {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 10px;
+      margin: 12px 0 10px;
+    }
+    .setting-control .input {
+      height: 40px;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .setting-unit {
+      min-width: 34px;
+      height: 40px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #f8fafc;
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 700;
+    }
     .alert-list {
       display: grid;
       gap: 10px;
@@ -1301,8 +1389,6 @@
 
     @media (max-width: 1450px) {
       :root { --rightbar: 360px; --sidebar: 230px; }
-      .workspace { grid-template-columns: minmax(0, 1fr); }
-      .drawer { order: -1; }
       .insight-grid,
       .version-grid,
       .settings-grid { grid-template-columns: 1fr; }
@@ -1374,7 +1460,7 @@
         </div>
       </header>
 
-      <section class="page drawer-active" id="pageGrid">
+      <section class="page" id="pageGrid">
         <button class="btn right-restore" onclick="toggleRightPanel(false)" aria-label="展开右侧面板"><i data-lucide="panel-right-open"></i><span>展开面板</span></button>
         <div class="workspace">
           <div class="content">
@@ -1435,7 +1521,7 @@
                 </div>
                 <div class="field token-wrap">
                   <label for="token">认证 Token</label>
-                  <input class="input" id="token" placeholder="输入 auth token">
+                  <input class="input" id="token" type="password" placeholder="输入 auth token">
                   <button class="icon-btn" type="button" onclick="toggleToken()" aria-label="显示或隐藏 Token"><i data-lucide="eye-off"></i></button>
                 </div>
                 <div class="field">
@@ -1602,6 +1688,14 @@
               <div class="section-title">系统设置</div>
               <div class="settings-grid">
                 <div class="insight-card">
+                  <div class="label">端口使用上限</div>
+                  <div class="setting-control">
+                    <input class="input" id="portLimitInput" type="number" min="1" max="65535" step="1" value="30" oninput="handlePortLimitInput()" onblur="normalizePortLimitInput()">
+                    <span class="setting-unit">条</span>
+                  </div>
+                  <div class="desc">用于仪表盘端口使用率和容量提醒。</div>
+                </div>
+                <div class="insight-card">
                   <div class="label">配置路径</div>
                   <div class="desc">/opt/frp/frpc.toml</div>
                 </div>
@@ -1621,66 +1715,6 @@
             </section>
           </div>
 
-          <aside class="drawer" id="ruleDrawer">
-            <div class="drawer-head">
-              <div class="drawer-title">编辑规则</div>
-              <button class="icon-btn" onclick="closeEditor()" aria-label="关闭编辑"><i data-lucide="x"></i></button>
-            </div>
-            <div class="drawer-grid">
-              <div class="field">
-                <label for="editName">名称</label>
-                <input class="input" id="editName" placeholder="例如 Minecraft">
-              </div>
-              <div class="field">
-                <label for="editType">协议</label>
-                <select class="select" id="editType" onchange="syncEditorType()">
-                  <option value="tcp">TCP</option>
-                  <option value="udp">UDP</option>
-                  <option value="http">HTTP</option>
-                  <option value="https">HTTPS</option>
-                </select>
-              </div>
-              <div class="field">
-                <label for="editGroup">分组</label>
-                <input class="input" id="editGroup" placeholder="例如 游戏服务">
-              </div>
-              <div class="field">
-                <label for="editLocalIP">本地地址</label>
-                <input class="input" id="editLocalIP" placeholder="127.0.0.1">
-              </div>
-              <div class="field">
-                <label for="editLocalPort">本地端口</label>
-                <input class="input" id="editLocalPort" type="number" placeholder="25565">
-              </div>
-              <div class="field" id="remoteField">
-                <label for="editRemotePort">远程端口</label>
-                <input class="input" id="editRemotePort" type="number" placeholder="25565">
-              </div>
-              <div class="field" id="domainField" style="display:none;">
-                <label for="editDomains">域名，逗号分隔</label>
-                <input class="input" id="editDomains" placeholder="app.example.com">
-              </div>
-              <div class="field">
-                <label for="editTags">标签</label>
-                <input class="input" id="editTags" placeholder="Minecraft, 重要">
-              </div>
-              <div class="tag-editor" id="tagPreview"></div>
-              <div class="field">
-                <label>启用</label>
-                <div class="switch-wrap">
-                  <label class="switch"><input id="editEnabled" type="checkbox" checked><span class="slider"></span></label>
-                </div>
-              </div>
-            </div>
-            <div class="drawer-actions">
-              <button class="btn" onclick="cancelRuleEdit()">取消</button>
-              <button class="btn primary" id="saveRuleBtn" style="min-width:0;" onclick="saveRuleFromEditor()">保存规则</button>
-            </div>
-            <div class="warn-box" id="drawerWarning" style="display:none;">
-              <strong><i data-lucide="circle-alert"></i><span>端口冲突</span></strong>
-              <span id="drawerWarningText"></span>
-            </div>
-          </aside>
         </div>
 
         <aside class="rightbar">
@@ -1735,6 +1769,73 @@
   </div>
 
   <div class="toast" id="toast"></div>
+  <div class="rule-modal-backdrop" id="ruleModalBackdrop" role="dialog" aria-modal="true" aria-labelledby="ruleModalTitle" onclick="handleRuleModalBackdrop(event)">
+    <div class="rule-modal" id="ruleModal">
+      <div class="rule-modal-head">
+        <div>
+          <div class="rule-modal-title" id="ruleModalTitle">编辑规则</div>
+          <div class="rule-modal-subtitle">修改代理规则后保存，配置会进入未保存状态。</div>
+        </div>
+        <button class="icon-btn" onclick="closeEditor()" aria-label="关闭编辑"><i data-lucide="x"></i></button>
+      </div>
+      <div class="rule-modal-body">
+        <div class="rule-modal-grid">
+          <div class="field">
+            <label for="editName">名称</label>
+            <input class="input" id="editName" placeholder="例如 Minecraft">
+          </div>
+          <div class="field">
+            <label for="editType">协议</label>
+            <select class="select" id="editType" onchange="syncEditorType()">
+              <option value="tcp">TCP</option>
+              <option value="udp">UDP</option>
+              <option value="http">HTTP</option>
+              <option value="https">HTTPS</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="editGroup">分组</label>
+            <input class="input" id="editGroup" placeholder="例如 游戏服务">
+          </div>
+          <div class="field">
+            <label for="editLocalIP">本地地址</label>
+            <input class="input" id="editLocalIP" placeholder="127.0.0.1">
+          </div>
+          <div class="field">
+            <label for="editLocalPort">本地端口</label>
+            <input class="input" id="editLocalPort" type="number" placeholder="25565">
+          </div>
+          <div class="field" id="remoteField">
+            <label for="editRemotePort">远程端口</label>
+            <input class="input" id="editRemotePort" type="number" placeholder="25565">
+          </div>
+          <div class="field" id="domainField" style="display:none;">
+            <label for="editDomains">域名，逗号分隔</label>
+            <input class="input" id="editDomains" placeholder="app.example.com">
+          </div>
+          <div class="field">
+            <label for="editTags">标签</label>
+            <input class="input" id="editTags" placeholder="Minecraft, 重要">
+          </div>
+          <div class="tag-editor field full" id="tagPreview"></div>
+          <div class="field">
+            <label>启用</label>
+            <div class="switch-wrap">
+              <label class="switch"><input id="editEnabled" type="checkbox" checked><span class="slider"></span></label>
+            </div>
+          </div>
+        </div>
+        <div class="warn-box" id="drawerWarning" style="display:none;">
+          <strong><i data-lucide="circle-alert"></i><span>端口冲突</span></strong>
+          <span id="drawerWarningText"></span>
+        </div>
+      </div>
+      <div class="rule-modal-actions">
+        <button class="btn" onclick="cancelRuleEdit()">取消</button>
+        <button class="btn primary" id="saveRuleBtn" style="min-width:0;" onclick="saveRuleFromEditor()">保存规则</button>
+      </div>
+    </div>
+  </div>
   <div class="restart-backdrop" id="restartBackdrop" role="dialog" aria-modal="true" aria-live="polite">
     <div class="restart-modal">
       <div class="restart-icon spinning" id="restartIcon" aria-hidden="true">
@@ -1763,11 +1864,12 @@
     let pageSize = 20;
     let dirty = false;
     let rightPanelCollapsed = false;
-    let tokenVisible = true;
+    let tokenVisible = false;
     let lastSavedSnapshot = '';
     let originalEdit = null;
     let currentView = 'client';
     let latestLogs = '';
+    let appSettings = { portLimit: 30 };
 
     const $ = (id) => document.getElementById(id);
 
@@ -1869,7 +1971,39 @@
       };
     }
 
+    function normalizePortLimit(value) {
+      const limit = Number(value);
+      if (!Number.isFinite(limit)) return 30;
+      return Math.min(65535, Math.max(1, Math.floor(limit)));
+    }
+
+    function handlePortLimitInput() {
+      const input = $('portLimitInput');
+      if (!input) return;
+      const raw = input.value.trim();
+      if (!raw) {
+        markDirty();
+        return;
+      }
+      const next = normalizePortLimit(raw);
+      appSettings.portLimit = next;
+      markDirty();
+      updateMetrics();
+      renderAuxiliaryViews();
+    }
+
+    function normalizePortLimitInput() {
+      const input = $('portLimitInput');
+      if (!input) return;
+      const next = normalizePortLimit(input.value || appSettings.portLimit);
+      appSettings.portLimit = next;
+      input.value = String(next);
+      updateMetrics();
+    }
+
     function collectConfig() {
+      const portLimitInput = $('portLimitInput');
+      const portLimit = normalizePortLimit(portLimitInput?.value || appSettings.portLimit);
       return {
         server: {
           serverAddr: $('serverAddr').value.trim(),
@@ -1887,7 +2021,10 @@
           enabled: !!p.enabled,
           group: String(p.group || '').trim(),
           tags: (p.tags || []).map(s => String(s).trim()).filter(Boolean)
-        }))
+        })),
+        settings: {
+          portLimit
+        }
       };
     }
 
@@ -1928,7 +2065,7 @@
         const views = (el.dataset.view || '').split(/\s+/);
         el.hidden = !views.includes(view);
       });
-      setEditorVisible(['client', 'rules'].includes(view) && !!editingId);
+      if (!['client', 'rules'].includes(view) && editingId) closeEditor();
       document.querySelector('h1').textContent = viewTitles[view] || 'FRPC 管理页面';
       if (view === 'logs') loadLogs();
       renderAuxiliaryViews();
@@ -1938,9 +2075,15 @@
     function setEditorVisible(visible) {
       const canShow = ['client', 'rules'].includes(currentView);
       const shouldShow = !!visible && canShow;
-      $('ruleDrawer').hidden = !shouldShow;
-      document.querySelector('.workspace').classList.toggle('drawer-hidden', !shouldShow);
-      $('pageGrid').classList.toggle('drawer-active', shouldShow);
+      const modal = $('ruleModalBackdrop');
+      if (!modal) return;
+      modal.classList.toggle('show', shouldShow);
+      document.body.style.overflow = shouldShow ? 'hidden' : '';
+      if (shouldShow) setTimeout(() => $('editName')?.focus(), 60);
+    }
+
+    function handleRuleModalBackdrop(event) {
+      if (event.target === $('ruleModalBackdrop')) closeEditor();
     }
 
     function toggleSidebar() {
@@ -1999,14 +2142,16 @@
       const warnings = (latestValidation.warnings || []).length;
       const errors = (latestValidation.errors || []).length;
       const rate = total ? Math.round(enabled / total * 100) : 0;
+      const portLimit = normalizePortLimit(appSettings.portLimit);
+      const portUsage = Math.min(100, Math.round(enabled / portLimit * 100));
 
       $('metricTotal').textContent = total;
       $('metricEnabled').textContent = enabled;
       $('metricEnabledRate').textContent = `${rate}%`;
       $('metricTcp').textContent = tcp;
       $('metricUdp').textContent = udp;
-      $('metricPort').textContent = `${enabled} / 30`;
-      $('usageBar').style.width = `${Math.min(100, Math.round(enabled / 30 * 100))}%`;
+      $('metricPort').textContent = `${enabled} / ${portLimit}`;
+      $('usageBar').style.width = `${portUsage}%`;
       $('countAll').textContent = total;
       $('countEnabled').textContent = enabled;
       $('countDisabled').textContent = disabled;
@@ -2152,7 +2297,7 @@
     function setRuleEnabled(id, enabled) {
       const p = proxies.find(item => item._id === id);
       if (p) p.enabled = enabled;
-      if (editingId === id) $('editEnabled').checked = enabled;
+      if (editingId === id && $('ruleModalBackdrop')?.classList.contains('show')) $('editEnabled').checked = enabled;
       markDirty();
       renderRules();
       previewToml(false);
@@ -2245,7 +2390,6 @@
       if (!p) return;
       editingId = id;
       setEditorVisible(true);
-      $('ruleDrawer').classList.remove('empty-editor');
       $('editName').value = p.name || '';
       $('editType').value = p.type || 'tcp';
       $('editGroup').value = p.group || '';
@@ -2276,7 +2420,6 @@
 
     function closeEditor() {
       clearEditor();
-      $('ruleDrawer').classList.add('empty-editor');
       setEditorVisible(false);
       renderRules();
     }
@@ -2395,6 +2538,7 @@
       renderAuxiliaryViews();
       previewToml(false);
       showToast('规则已更新');
+      closeEditor();
     }
 
     async function loadConfig() {
@@ -2405,10 +2549,11 @@
       $('token').value = data.server.token || '';
       $('tlsEnable').checked = data.server.tlsEnable !== false;
       currentToml = data.toml || '';
+      appSettings = { portLimit: normalizePortLimit(data.settings?.portLimit || 30) };
+      if ($('portLimitInput')) $('portLimitInput').value = String(appSettings.portLimit);
       proxies = (data.proxies || []).map(normalizeProxy);
       selectedIds.clear();
-      if (proxies.length) editRule(proxies[0]._id);
-      else closeEditor();
+      closeEditor();
       loadedAt = new Date();
       $('lastSync').textContent = formatDate(loadedAt);
       renderRules();
@@ -2473,6 +2618,8 @@
         return false;
       }
       currentToml = data.toml || '';
+      appSettings = { portLimit: normalizePortLimit(data.settings?.portLimit || appSettings.portLimit) };
+      if ($('portLimitInput')) $('portLimitInput').value = String(appSettings.portLimit);
       await previewToml(false);
       clearDirty();
       showToast(data.message || '配置已保存');
@@ -2597,7 +2744,15 @@
         $('onlineText').textContent = data.active ? '在线' : '离线';
         $('pidText').textContent = data.pid || '-';
         $('startText').textContent = data.checked_at || '-';
-        $('uptimeText').textContent = data.uptime || '-';
+        let uptime = data.uptime || '';
+        if (!uptime || uptime === '-') {
+          try {
+            const consoleRes = await fetch('/api/console/status', { cache: 'no-store' });
+            const consoleData = await consoleRes.json();
+            uptime = consoleData.uptime || uptime;
+          } catch (ignore) {}
+        }
+        $('uptimeText').textContent = uptime || '-';
         updateDirtyState();
         renderAuxiliaryViews();
       } catch (e) {
@@ -2618,7 +2773,8 @@
     }
 
     function exportRules() {
-      const data = { exportedAt: new Date().toISOString(), server: collectConfig().server, proxies: collectConfig().proxies };
+      const config = collectConfig();
+      const data = { exportedAt: new Date().toISOString(), server: config.server, proxies: config.proxies, settings: config.settings };
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -2721,6 +2877,9 @@
     function toggleToken() {
       tokenVisible = !tokenVisible;
       $('token').type = tokenVisible ? 'text' : 'password';
+      const icon = document.querySelector('.token-wrap .icon-btn i');
+      if (icon) icon.setAttribute('data-lucide', tokenVisible ? 'eye' : 'eye-off');
+      refreshIcons();
       showToast(tokenVisible ? 'Token 已显示' : 'Token 已隐藏');
     }
 

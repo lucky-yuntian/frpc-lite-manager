@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
@@ -17,6 +16,8 @@ namespace FrpcServiceConsole;
 
 public partial class MainWindow : Window
 {
+    private const double AdvancedCardExpandedHeight = 264;
+    private const double AdvancedCardGap = 14;
     private readonly NotifyIcon _trayIcon;
     private readonly DispatcherTimer _refreshTimer;
     private readonly HttpClient _http = new();
@@ -25,20 +26,23 @@ public partial class MainWindow : Window
     private readonly string _appPy;
     private readonly string _statePath;
     private readonly string _servicePidPath;
+    private readonly string _managerPidPath;
     private readonly string _managerLogPath;
     private readonly string _managerStdoutLogPath;
     private readonly string _managerStderrLogPath;
+    private readonly string _frpcPidPath;
     private readonly string _frpcProcessLogPath;
     private int _servicePort = 5198;
     private readonly string _serviceHost = "127.0.0.1";
     private readonly bool _startHidden;
     private readonly string _autostartKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private readonly ObservableCollection<StatusItem> _statusItems = new();
     private Process? _serviceProcess;
     private int? _servicePid;
     private bool _closeToTray = true;
     private bool _silentStart;
     private bool _supplyingUiState;
+    private bool _isActionInProgress;
+    private bool _advancedVisible;
 
     public MainWindow(bool startHidden = false)
     {
@@ -49,14 +53,15 @@ public partial class MainWindow : Window
         _appPy = Path.Combine(_rootDir, "app.py");
         _statePath = Path.Combine(_rootDir, ".local", "console-state.json");
         _servicePidPath = Path.Combine(_rootDir, ".local", "console-service.pid");
+        _managerPidPath = Path.Combine(_rootDir, ".local", "manager.pid");
         _managerLogPath = Path.Combine(_rootDir, ".local", "manager.log");
         _managerStdoutLogPath = Path.Combine(_rootDir, ".local", "manager.stdout.log");
         _managerStderrLogPath = Path.Combine(_rootDir, ".local", "manager.stderr.log");
+        _frpcPidPath = Path.Combine(_rootDir, ".local", "frpc.pid");
         _frpcProcessLogPath = Path.Combine(_rootDir, ".local", "frpc-process.log");
         _trayIcon = CreateTrayIcon();
         _refreshTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
         _refreshTimer.Tick += async (_, _) => await RefreshStateAsync();
-        StatusList.ItemsSource = _statusItems;
         Loaded += async (_, _) => await InitializeAsync();
     }
 
@@ -187,7 +192,7 @@ public partial class MainWindow : Window
     private async void StartButton_Click(object sender, RoutedEventArgs e) => await StartServiceAsync();
     private async void StopButton_Click(object sender, RoutedEventArgs e) => await StopServiceAsync();
     private async void RestartButton_Click(object sender, RoutedEventArgs e) => await RestartServiceAsync();
-    private void ToggleAdvanced_Click(object sender, RoutedEventArgs e) => AdvancedExpander.IsExpanded = !AdvancedExpander.IsExpanded;
+    private void ToggleAdvanced_Click(object sender, RoutedEventArgs e) => SetAdvancedVisible(!_advancedVisible);
     private async void ViewLogsButton_Click(object sender, RoutedEventArgs e) => await ShowLogsAsync();
     private async void RefreshLogsButton_Click(object sender, RoutedEventArgs e) => await LoadLogsIntoViewAsync();
     private void CloseLogsButton_Click(object sender, RoutedEventArgs e) => HideLogsOverlay();
@@ -256,8 +261,15 @@ public partial class MainWindow : Window
         }
     }
 
+    private void CopyHostButton_Click(object sender, RoutedEventArgs e) => System.Windows.Clipboard.SetText(_serviceHost);
+
+    private void CopyPortButton_Click(object sender, RoutedEventArgs e) => System.Windows.Clipboard.SetText(_servicePort.ToString());
+
     private async Task RefreshStateAsync()
     {
+        if (_isActionInProgress)
+            return;
+
         try
         {
             var status = await GetConsoleStatusAsync();
@@ -275,22 +287,36 @@ public partial class MainWindow : Window
         return JsonSerializer.Deserialize<ConsoleStatus>(response);
     }
 
+    private async Task<ManagedServiceResponse?> PostConsoleActionAsync(string action)
+    {
+        var response = await _http.PostAsync($"http://{_serviceHost}:{_servicePort}/api/console/frpc/{action}", null);
+        var json = await response.Content.ReadAsStringAsync();
+        var result = JsonSerializer.Deserialize<ManagedServiceResponse>(json);
+        if (!response.IsSuccessStatusCode || result?.ok != true)
+            throw new InvalidOperationException(result?.message ?? $"{action} FRPC 失败");
+        return result;
+    }
+
     private void UpdateUi(ConsoleStatus? console)
     {
         Dispatcher.Invoke(() =>
         {
             var running = console?.ok == true;
-            ServiceStateText.Text = running ? "服务运行中" : "服务已停止";
-            ServiceHintText.Text = running ? "FRP 管理服务已正常运行" : "FRP 管理服务当前未运行";
-            FooterStatusText.Text = running ? "服务运行正常，一切顺利" : "服务已停止，等待启动";
-
-            _statusItems.Clear();
-            _statusItems.Add(new StatusItem("", "运行时间", console?.uptime ?? "-", "当前服务运行时长", global::System.Windows.Media.Brushes.DodgerBlue, "", false));
-            _statusItems.Add(new StatusItem("", "绑定地址", _serviceHost, "管理页监听地址", global::System.Windows.Media.Brushes.Black, _serviceHost, true));
-            _statusItems.Add(new StatusItem("", "监听端口", _servicePort.ToString(), "管理页监听端口", global::System.Windows.Media.Brushes.Black, _servicePort.ToString(), true));
-            _statusItems.Add(new StatusItem("", "当前连接", (console?.requests ?? 0).ToString(), "管理接口请求数", global::System.Windows.Media.Brushes.DodgerBlue, "", false));
-            _statusItems.Add(new StatusItem("", "流量（今日）", FormatTraffic(console?.bytesIn ?? 0, console?.bytesOut ?? 0), "管理页上下行流量", global::System.Windows.Media.Brushes.DodgerBlue, "", false));
-            _statusItems.Add(new StatusItem("", "版本信息", console?.version ?? "v1.0.0", "控制台版本", global::System.Windows.Media.Brushes.Black, console?.version ?? "", false));
+            var frpcRunning = console?.frpc?.active == true;
+            ServiceStateText.Text = running && frpcRunning ? "服务运行中" : running ? "管理服务运行中" : "服务已停止";
+            ServiceHintText.Text = running && frpcRunning ? "FRP 管理服务已正常运行" : running ? "Web 已运行，FRPC 未运行" : "FRP 管理服务当前未运行";
+            FooterStatusText.Text = running && frpcRunning ? "服务运行正常，一切顺利" : running ? "Web 已运行，等待启动 FRPC" : "服务已停止，等待启动";
+            StatusDot.Fill = running && frpcRunning
+                ? System.Windows.Media.Brushes.LimeGreen
+                : System.Windows.Media.Brushes.Orange;
+            RuntimeText.Text = console?.uptime ?? "-";
+            HostText.Text = _serviceHost;
+            PortText.Text = _servicePort.ToString();
+            RequestsText.Text = (console?.requests ?? 0).ToString();
+            TrafficText.Text = FormatTraffic(console?.bytesIn ?? 0, console?.bytesOut ?? 0);
+            ProgressPercentText.Text = running && frpcRunning ? "100%" : running ? "60%" : "0%";
+            ProgressHintText.Text = running && frpcRunning ? "服务运行良好" : running ? "FRPC 等待启动" : "服务未运行";
+            ServiceProgressBar.Value = running && frpcRunning ? 100 : running ? 60 : 0;
 
             AutoStartBox.IsChecked = IsAutostartEnabled();
             SilentStartBox.IsChecked = _silentStart;
@@ -304,15 +330,17 @@ public partial class MainWindow : Window
         Dispatcher.Invoke(() =>
         {
             ServiceStateText.Text = "服务状态未知";
-            ServiceHintText.Text = "无法连接管理接口";
-            FooterStatusText.Text = "请先启动 Web 管理页";
-            _statusItems.Clear();
-            _statusItems.Add(new StatusItem("", "运行时间", "-", "当前服务运行时长", global::System.Windows.Media.Brushes.Gray, "", false));
-            _statusItems.Add(new StatusItem("", "绑定地址", "-", "监听地址", global::System.Windows.Media.Brushes.Gray, "", false));
-            _statusItems.Add(new StatusItem("", "监听端口", "-", "FRP 端口", global::System.Windows.Media.Brushes.Gray, "", false));
-            _statusItems.Add(new StatusItem("", "当前连接", "-", "活跃连接数", global::System.Windows.Media.Brushes.Gray, "", false));
-            _statusItems.Add(new StatusItem("", "流量（今日）", "-", "上下行流量", global::System.Windows.Media.Brushes.Gray, "", false));
-            _statusItems.Add(new StatusItem("", "版本信息", "-", "客户端版本", global::System.Windows.Media.Brushes.Gray, "", false));
+            ServiceHintText.Text = "Web 管理服务未运行";
+            FooterStatusText.Text = "服务已停止，等待启动";
+            StatusDot.Fill = System.Windows.Media.Brushes.Orange;
+            RuntimeText.Text = "-";
+            HostText.Text = _serviceHost;
+            PortText.Text = _servicePort.ToString();
+            RequestsText.Text = "0";
+            TrafficText.Text = "- / -";
+            ServiceProgressBar.Value = 0;
+            ProgressPercentText.Text = "0%";
+            ProgressHintText.Text = "服务未运行";
             if (!PortBox.IsKeyboardFocusWithin)
                 PortBox.Text = _servicePort.ToString();
         });
@@ -337,19 +365,25 @@ public partial class MainWindow : Window
 
     private async Task StartServiceAsync()
     {
-        if (IsServiceRunning())
+        await RunServiceActionAsync(async () =>
         {
-            await RefreshStateAsync();
-            return;
-        }
-        if (IsPortBusy(_servicePort))
-        {
-            FooterStatusText.Text = $"端口 {_servicePort} 已被占用，请关闭占用进程后重试";
-            return;
-        }
+            ShowProgress("正在启动", "正在启动 Web 管理服务...", 15);
+            await EnsureManagerRunningAsync();
+
+            ShowProgress("正在启动", "正在启动 FRPC 服务...", 72);
+            await StartFrpcAsync();
+
+            ShowProgress("启动完成", "Web 与 FRPC 服务已启动", 100);
+            await Task.Delay(650);
+        });
+    }
+
+    private async Task StartManagerProcessAsync()
+    {
         WriteServicePid(null);
         Directory.CreateDirectory(Path.Combine(_rootDir, ".local"));
-        var psi = new ProcessStartInfo(_pythonExe, $"\"{_appPy}\"")
+        var pythonPath = File.Exists(_pythonExe) ? _pythonExe : "python";
+        var psi = new ProcessStartInfo(pythonPath, $"\"{_appPy}\"")
         {
             WorkingDirectory = _rootDir,
             UseShellExecute = false,
@@ -362,14 +396,14 @@ public partial class MainWindow : Window
         psi.Environment["FRPC_MANAGER_PORT"] = _servicePort.ToString();
         psi.Environment["FRPC_CONFIG_PATH"] = Path.Combine(_rootDir, ".local", "frpc.toml");
         psi.Environment["FRPC_MANAGER_STATE_PATH"] = Path.Combine(_rootDir, ".local", "state.json");
-        psi.Environment["FRPC_MANAGER_PID_PATH"] = Path.Combine(_rootDir, ".local", "manager.pid");
+        psi.Environment["FRPC_MANAGER_PID_PATH"] = _managerPidPath;
         psi.Environment["FRPC_CONSOLE_SERVICE_PID_PATH"] = _servicePidPath;
         psi.Environment["FRPC_MANAGER_LOG_PATH"] = _managerLogPath;
         psi.Environment["FRPC_MANAGER_STDOUT_LOG_PATH"] = _managerStdoutLogPath;
         psi.Environment["FRPC_MANAGER_STDERR_LOG_PATH"] = _managerStderrLogPath;
         psi.Environment["FRPC_WINDOWS_SERVICE_NAME"] = "frpc";
         psi.Environment["FRPC_BIN_PATH"] = Path.Combine(_rootDir, ".local", "frpc.exe");
-        psi.Environment["FRPC_PROCESS_PID_PATH"] = Path.Combine(_rootDir, ".local", "frpc.pid");
+        psi.Environment["FRPC_PROCESS_PID_PATH"] = _frpcPidPath;
         psi.Environment["FRPC_PROCESS_LOG_PATH"] = _frpcProcessLogPath;
         _serviceProcess = Process.Start(psi);
         if (_serviceProcess is not null)
@@ -379,61 +413,173 @@ public partial class MainWindow : Window
             AttachProcessLogWriters(_serviceProcess);
             AppendConsoleLog($"管理服务已启动，PID {_servicePid}");
         }
-        await Task.Delay(1000);
-        await RefreshStateAsync();
     }
 
     private async Task StopServiceAsync()
     {
-        try
+        await RunServiceActionAsync(async () =>
         {
-            if (_serviceProcess is { HasExited: false })
-            {
-                AppendConsoleLog($"正在停止管理服务，PID {_serviceProcess.Id}");
-                _serviceProcess.Kill(true);
-                await _serviceProcess.WaitForExitAsync();
-                _servicePid = null;
-                WriteServicePid(null);
-            }
-            else
-            {
-                foreach (var process in GetServiceProcesses())
-                {
-                    try
-                    {
-                        AppendConsoleLog($"正在停止管理服务，PID {process.Id}");
-                        process.Kill(true);
-                    }
-                    catch { }
-                }
-                _servicePid = null;
-                WriteServicePid(null);
-            }
-        }
-        catch { }
-        await RefreshStateAsync();
+            ShowProgress("正在关闭", "正在停止 FRPC 服务...", 32);
+            await StopFrpcAsync();
+
+            ShowProgress("正在关闭", "正在关闭 Web 管理服务...", 78);
+            await StopManagerProcessAsync();
+
+            ShowProgress("关闭完成", "Web 与 FRPC 服务已停止", 100);
+            await Task.Delay(520);
+        });
     }
 
     private async Task RestartServiceAsync()
     {
-        ShowRestartOverlay("正在重启", "正在关闭管理服务...");
+        await RunServiceActionAsync(async () =>
+        {
+            ShowProgress("正在重启", "正在停止 FRPC 服务...", 24);
+            await StopFrpcAsync();
+
+            ShowProgress("正在重启", "正在关闭 Web 管理服务...", 48);
+            await StopManagerProcessAsync();
+
+            ShowProgress("正在重启", "正在启动 Web 管理服务...", 68);
+            await EnsureManagerRunningAsync();
+
+            ShowProgress("正在重启", "正在启动 FRPC 服务...", 88);
+            await StartFrpcAsync();
+
+            ShowProgress("重启完成", "Web 与 FRPC 服务已恢复运行", 100);
+            await Task.Delay(650);
+        });
+    }
+
+    private async Task RunServiceActionAsync(Func<Task> action)
+    {
+        if (_isActionInProgress)
+            return;
+
+        _isActionInProgress = true;
         SetActionButtonsEnabled(false);
         try
         {
-            await StopServiceAsync();
-            UpdateRestartOverlay("正在重启", "正在重新启动管理服务...");
-            await Task.Delay(600);
-            await StartServiceAsync();
-            UpdateRestartOverlay("已重启完成", "管理服务已恢复运行。");
-            PlayRestartCompleteAnimation();
-            await Task.Delay(950);
+            await action();
+        }
+        catch (Exception e)
+        {
+            AppendConsoleLog($"服务操作失败：{e.Message}");
+            ShowProgress("操作失败", e.Message, Math.Max(8, ServiceProgressBar.Value));
+            await Task.Delay(1000);
         }
         finally
         {
+            HideProgress();
             SetActionButtonsEnabled(true);
-            HideRestartOverlay();
+            _isActionInProgress = false;
             await RefreshStateAsync();
         }
+    }
+
+    private async Task<ConsoleStatus> EnsureManagerRunningAsync()
+    {
+        var current = await TryGetConsoleStatusAsync();
+        if (current?.ok == true)
+            return current;
+
+        if (IsPortBusy(_servicePort))
+            throw new InvalidOperationException($"端口 {_servicePort} 已被占用，无法启动 Web 管理服务");
+
+        await StartManagerProcessAsync();
+        return await WaitForConsoleReadyAsync();
+    }
+
+    private async Task<ConsoleStatus?> TryGetConsoleStatusAsync()
+    {
+        try
+        {
+            return await GetConsoleStatusAsync();
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private async Task<ConsoleStatus> WaitForConsoleReadyAsync(int timeoutMs = 16000)
+    {
+        var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+        while (DateTime.UtcNow < deadline)
+        {
+            var status = await TryGetConsoleStatusAsync();
+            if (status?.ok == true)
+                return status;
+            await Task.Delay(350);
+        }
+
+        throw new TimeoutException("Web 管理服务启动超时");
+    }
+
+    private async Task StartFrpcAsync()
+    {
+        await WaitForConsoleReadyAsync();
+        var result = await PostConsoleActionAsync("start");
+        AppendConsoleLog(result?.message ?? "FRPC 服务已启动");
+    }
+
+    private async Task StopFrpcAsync()
+    {
+        var status = await TryGetConsoleStatusAsync();
+        if (status?.ok == true)
+        {
+            try
+            {
+                var result = await PostConsoleActionAsync("stop");
+                AppendConsoleLog(result?.message ?? "FRPC 服务已停止");
+                await TryStopLocalFrpcProcessAsync();
+                return;
+            }
+            catch (Exception e)
+            {
+                AppendConsoleLog($"通过管理接口停止 FRPC 失败：{e.Message}");
+            }
+        }
+
+        if (await TryStopWindowsFrpcServiceAsync())
+            return;
+
+        if (await TryStopLocalFrpcProcessAsync())
+            return;
+
+        AppendConsoleLog("未检测到需要停止的 FRPC 服务或本地进程");
+    }
+
+    private async Task StopManagerProcessAsync()
+    {
+        var processes = new List<Process>();
+        if (_serviceProcess is { HasExited: false })
+            processes.Add(_serviceProcess);
+
+        foreach (var process in GetServiceProcesses())
+        {
+            if (processes.All(item => item.Id != process.Id))
+                processes.Add(process);
+        }
+
+        foreach (var process in processes)
+        {
+            try
+            {
+                AppendConsoleLog($"正在停止管理服务，PID {process.Id}");
+                process.Kill(true);
+                await process.WaitForExitAsync();
+            }
+            catch (Exception e)
+            {
+                AppendConsoleLog($"停止管理服务 PID {process.Id} 失败：{e.Message}");
+            }
+        }
+
+        _serviceProcess = null;
+        _servicePid = null;
+        WriteServicePid(null);
+        WritePidFile(_managerPidPath, null);
     }
 
     private bool IsServiceRunning()
@@ -458,18 +604,24 @@ public partial class MainWindow : Window
 
     private IEnumerable<Process> GetServiceProcesses()
     {
-        var pid = ReadServicePid();
-        if (pid.HasValue)
+        var pids = new[] { ReadServicePid(), ReadPidFile(_managerPidPath) }
+            .Where(pid => pid.HasValue)
+            .Select(pid => pid!.Value)
+            .Distinct();
+        var processes = new List<Process>();
+
+        foreach (var pid in pids)
         {
             try
             {
-                var process = Process.GetProcessById(pid.Value);
+                var process = Process.GetProcessById(pid);
                 if (!process.HasExited)
-                    return new[] { process };
+                    processes.Add(process);
             }
             catch { }
         }
-        return Array.Empty<Process>();
+
+        return processes;
     }
 
     private void AttachProcessLogWriters(Process process)
@@ -573,70 +725,203 @@ public partial class MainWindow : Window
         StartButton.IsEnabled = enabled;
         StopButton.IsEnabled = enabled;
         RestartButton.IsEnabled = enabled;
+        AdvancedToggleButton.IsEnabled = enabled;
         AutoStartBox.IsEnabled = enabled;
         SilentStartBox.IsEnabled = enabled;
         PortBox.IsEnabled = enabled;
     }
 
-    private void ShowRestartOverlay(string title, string text)
+    private void SetAdvancedVisible(bool visible)
     {
-        RestartOverlayTitle.Text = title;
-        RestartOverlayText.Text = text;
-        RestartCirclePath.StrokeDashOffset = 276;
-        RestartCheckPath.StrokeDashOffset = 78;
-        RestartOverlay.Visibility = Visibility.Visible;
-        FadeElement(RestartOverlay, 1, 180);
-        StartRestartProgressAnimation();
-    }
+        if (_advancedVisible == visible)
+            return;
 
-    private void UpdateRestartOverlay(string title, string text)
-    {
-        RestartOverlayTitle.Text = title;
-        RestartOverlayText.Text = text;
-    }
+        _advancedVisible = visible;
+        ServiceActionRow.BeginAnimation(RowDefinition.HeightProperty, null);
+        AdvancedGapRow.BeginAnimation(RowDefinition.HeightProperty, null);
+        AdvancedRow.BeginAnimation(RowDefinition.HeightProperty, null);
+        AdvancedCard.BeginAnimation(OpacityProperty, null);
+        AdvancedCardTransform.BeginAnimation(TranslateTransform.YProperty, null);
 
-    private void HideRestartOverlay()
-    {
-        FadeElement(RestartOverlay, 0, 160, () => RestartOverlay.Visibility = Visibility.Collapsed);
-    }
-
-    private void StartRestartProgressAnimation()
-    {
-        var rotate = new RotateTransform(0, 56, 56);
-        RestartCirclePath.RenderTransform = rotate;
-        var storyboard = new Storyboard();
-        var spin = new DoubleAnimation(0, 360, new Duration(TimeSpan.FromSeconds(1.0)))
+        if (visible)
         {
-            RepeatBehavior = RepeatBehavior.Forever
-        };
-        Storyboard.SetTarget(spin, RestartCirclePath);
-        Storyboard.SetTargetProperty(spin, new PropertyPath("(UIElement.RenderTransform).(RotateTransform.Angle)"));
-        storyboard.Children.Add(spin);
-        storyboard.Begin(this, true);
+            AdvancedCard.Opacity = 0;
+            AdvancedCard.IsHitTestVisible = true;
+            AdvancedCard.MaxHeight = double.PositiveInfinity;
+            AdvancedCardTransform.Y = 14;
+            AnimateGridLength(ServiceActionRow, ServiceActionRow.Height, new GridLength(1, GridUnitType.Star));
+            AnimateGridLength(AdvancedGapRow, AdvancedGapRow.Height, new GridLength(AdvancedCardGap));
+            AnimateGridLength(AdvancedRow, AdvancedRow.Height, new GridLength(AdvancedCardExpandedHeight));
+            AnimateDouble(AdvancedCard, OpacityProperty, 1, 220);
+            AnimateDouble(AdvancedCardTransform, TranslateTransform.YProperty, 0, 240);
+            FooterStatusText.Text = "高级设置已展开";
+            return;
+        }
+
+        AnimateGridLength(ServiceActionRow, ServiceActionRow.Height, new GridLength(1, GridUnitType.Star));
+        AnimateGridLength(AdvancedGapRow, AdvancedGapRow.Height, new GridLength(0));
+        AnimateGridLength(AdvancedRow, AdvancedRow.Height, new GridLength(0));
+        AnimateDouble(AdvancedCard, OpacityProperty, 0, 160);
+        AdvancedCard.IsHitTestVisible = false;
+        AnimateDouble(AdvancedCardTransform, TranslateTransform.YProperty, 14, 180);
+        FooterStatusText.Text = "高级设置已收起";
     }
 
-    private void PlayRestartCompleteAnimation()
+    private static void AnimateGridLength(RowDefinition row, GridLength from, GridLength to, int milliseconds = 240)
     {
-        var storyboard = new Storyboard();
-        var circle = new DoubleAnimation(276, 0, new Duration(TimeSpan.FromMilliseconds(520)))
+        row.BeginAnimation(RowDefinition.HeightProperty, null);
+        var animation = new GridLengthAnimation
         {
+            From = from,
+            To = to,
+            Duration = new Duration(TimeSpan.FromMilliseconds(milliseconds)),
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
         };
-        var check = new DoubleAnimation(78, 0, new Duration(TimeSpan.FromMilliseconds(360)))
+        row.BeginAnimation(RowDefinition.HeightProperty, animation);
+    }
+
+    private static void AnimateDouble(DependencyObject target, DependencyProperty property, double to, int milliseconds, Action? completed = null)
+    {
+        var animation = new DoubleAnimation(to, new Duration(TimeSpan.FromMilliseconds(milliseconds)))
         {
-            BeginTime = TimeSpan.FromMilliseconds(320),
+            FillBehavior = FillBehavior.Stop,
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
         };
-        Storyboard.SetTarget(circle, RestartCirclePath);
-        Storyboard.SetTargetProperty(circle, new PropertyPath(global::System.Windows.Shapes.Shape.StrokeDashOffsetProperty));
-        Storyboard.SetTarget(check, RestartCheckPath);
-        Storyboard.SetTargetProperty(check, new PropertyPath(global::System.Windows.Shapes.Shape.StrokeDashOffsetProperty));
-        storyboard.Children.Add(circle);
-        storyboard.Children.Add(check);
-        RestartCirclePath.RenderTransform = null;
-        RestartCirclePath.StrokeDashOffset = 276;
-        RestartCheckPath.StrokeDashOffset = 78;
-        storyboard.Begin();
+        animation.Completed += (_, _) =>
+        {
+            target.SetValue(property, to);
+            completed?.Invoke();
+        };
+
+        switch (target)
+        {
+            case UIElement element:
+                element.BeginAnimation(property, animation);
+                break;
+            case Animatable animatable:
+                animatable.BeginAnimation(property, animation);
+                break;
+            default:
+                target.SetValue(property, to);
+                completed?.Invoke();
+                break;
+        }
+    }
+
+    private void ShowProgress(string title, string text, double value)
+    {
+        var percent = Math.Clamp(value, 0, 100);
+        StartupProgressPanel.Visibility = Visibility.Visible;
+        StartupProgressPanel.Opacity = 1;
+        RuntimePanel.Margin = new Thickness(0, 16, 0, 0);
+        ProgressHintText.Text = text;
+        ProgressPercentText.Text = $"{Math.Round(percent)}%";
+        ServiceProgressBar.Value = percent;
+        FooterStatusText.Text = text;
+        AppendConsoleLog($"{title}：{text}");
+    }
+
+    private void HideProgress()
+    {
+        FadeElement(StartupProgressPanel, 0, 160, () =>
+        {
+            StartupProgressPanel.Visibility = Visibility.Collapsed;
+            StartupProgressPanel.Opacity = 1;
+            RuntimePanel.Margin = new Thickness(0);
+        });
+    }
+
+    private async Task<bool> TryStopWindowsFrpcServiceAsync()
+    {
+        if (!OperatingSystem.IsWindows())
+            return false;
+
+        var status = await RunHiddenProcessAsync("sc.exe", "queryex frpc");
+        if (status.ExitCode != 0)
+            return false;
+
+        if (!status.Output.Contains("RUNNING", StringComparison.OrdinalIgnoreCase))
+        {
+            AppendConsoleLog("Windows frpc 服务未运行");
+            return false;
+        }
+
+        var stop = await RunHiddenProcessAsync("sc.exe", "stop frpc");
+        if (stop.ExitCode != 0 && !stop.Output.Contains("1062", StringComparison.OrdinalIgnoreCase))
+        {
+            AppendConsoleLog($"停止 Windows frpc 服务失败：{stop.Output}");
+            return false;
+        }
+
+        var deadline = DateTime.UtcNow.AddSeconds(15);
+        while (DateTime.UtcNow < deadline)
+        {
+            var check = await RunHiddenProcessAsync("sc.exe", "queryex frpc");
+            if (!check.Output.Contains("RUNNING", StringComparison.OrdinalIgnoreCase))
+            {
+                AppendConsoleLog("Windows frpc 服务已停止");
+                return true;
+            }
+            await Task.Delay(500);
+        }
+
+        AppendConsoleLog("停止 Windows frpc 服务超时");
+        return false;
+    }
+
+    private async Task<bool> TryStopLocalFrpcProcessAsync()
+    {
+        var pid = ReadPidFile(_frpcPidPath);
+        if (!pid.HasValue)
+            return false;
+
+        try
+        {
+            var process = Process.GetProcessById(pid.Value);
+            if (process.HasExited)
+            {
+                WritePidFile(_frpcPidPath, null);
+                return true;
+            }
+
+            AppendConsoleLog($"正在停止本地 FRPC 进程，PID {pid.Value}");
+            process.Kill(true);
+            await process.WaitForExitAsync();
+            WritePidFile(_frpcPidPath, null);
+            AppendConsoleLog($"本地 FRPC 进程已停止，PID {pid.Value}");
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            WritePidFile(_frpcPidPath, null);
+            return true;
+        }
+        catch (Exception e)
+        {
+            AppendConsoleLog($"停止本地 FRPC 进程失败：{e.Message}");
+            return false;
+        }
+    }
+
+    private static async Task<ProcessRunResult> RunHiddenProcessAsync(string fileName, string arguments)
+    {
+        var psi = new ProcessStartInfo(fileName, arguments)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            WindowStyle = ProcessWindowStyle.Hidden,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        using var process = Process.Start(psi);
+        if (process is null)
+            return new ProcessRunResult(-1, "");
+
+        var outputTask = process.StandardOutput.ReadToEndAsync();
+        var errorTask = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        var output = $"{await outputTask}{await errorTask}".Trim();
+        return new ProcessRunResult(process.ExitCode, output);
     }
 
     private static void FadeElement(UIElement element, double to, int milliseconds, Action? completed = null)
@@ -652,22 +937,32 @@ public partial class MainWindow : Window
 
     private int? ReadServicePid()
     {
+        return ReadPidFile(_servicePidPath);
+    }
+
+    private void WriteServicePid(int? pid)
+    {
+        WritePidFile(_servicePidPath, pid);
+    }
+
+    private static int? ReadPidFile(string path)
+    {
         try
         {
-            if (File.Exists(_servicePidPath) && int.TryParse(File.ReadAllText(_servicePidPath).Trim(), out var pid))
+            if (File.Exists(path) && int.TryParse(File.ReadAllText(path).Trim(), out var pid))
                 return pid;
         }
         catch { }
         return null;
     }
 
-    private void WriteServicePid(int? pid)
+    private static void WritePidFile(string path, int? pid)
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(_servicePidPath)!);
-            if (pid.HasValue) File.WriteAllText(_servicePidPath, pid.Value.ToString());
-            else if (File.Exists(_servicePidPath)) File.Delete(_servicePidPath);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            if (pid.HasValue) File.WriteAllText(path, pid.Value.ToString());
+            else if (File.Exists(path)) File.Delete(path);
         }
         catch { }
     }
@@ -739,6 +1034,26 @@ public partial class MainWindow : Window
         public string? version { get; set; }
         public string? host { get; set; }
         public int port { get; set; }
+        public FrpcStatus? frpc { get; set; }
+    }
+
+    private sealed record ManagedServiceResponse
+    {
+        public bool ok { get; set; }
+        public string? message { get; set; }
+        public string? service_mode { get; set; }
+        public FrpcStatus? status { get; set; }
+    }
+
+    private sealed record FrpcStatus
+    {
+        public bool active { get; set; }
+        public bool enabled { get; set; }
+        public string? service_mode { get; set; }
+        public string? serviceName { get; set; }
+        public string? summary { get; set; }
+        public string? pid { get; set; }
+        public string? message { get; set; }
     }
 
     private sealed record ConsoleLocalState
@@ -747,27 +1062,52 @@ public partial class MainWindow : Window
         public int ServicePort { get; set; } = 5198;
     }
 
-    private sealed class StatusItem
-    {
-        public StatusItem(string icon, string label, string value, string hint, global::System.Windows.Media.Brush brush, string copyValue, bool canCopy)
-        {
-            Icon = icon;
-            Label = label;
-            Value = value;
-            Hint = hint;
-            ValueBrush = brush;
-            CopyValue = copyValue;
-            CopyText = canCopy ? "复制" : "";
-            CopyVisibility = canCopy ? Visibility.Visible : Visibility.Collapsed;
-        }
+    private sealed record ProcessRunResult(int ExitCode, string Output);
+}
 
-        public string Icon { get; }
-        public string Label { get; }
-        public string Value { get; }
-        public string Hint { get; }
-        public global::System.Windows.Media.Brush ValueBrush { get; }
-        public string CopyValue { get; }
-        public string CopyText { get; }
-        public Visibility CopyVisibility { get; }
+public sealed class GridLengthAnimation : AnimationTimeline
+{
+    public static readonly DependencyProperty FromProperty =
+        DependencyProperty.Register(nameof(From), typeof(GridLength), typeof(GridLengthAnimation));
+
+    public static readonly DependencyProperty ToProperty =
+        DependencyProperty.Register(nameof(To), typeof(GridLength), typeof(GridLengthAnimation));
+
+    public static readonly DependencyProperty EasingFunctionProperty =
+        DependencyProperty.Register(nameof(EasingFunction), typeof(IEasingFunction), typeof(GridLengthAnimation));
+
+    public GridLength From
+    {
+        get => (GridLength)GetValue(FromProperty);
+        set => SetValue(FromProperty, value);
+    }
+
+    public GridLength To
+    {
+        get => (GridLength)GetValue(ToProperty);
+        set => SetValue(ToProperty, value);
+    }
+
+    public IEasingFunction? EasingFunction
+    {
+        get => (IEasingFunction?)GetValue(EasingFunctionProperty);
+        set => SetValue(EasingFunctionProperty, value);
+    }
+
+    public override Type TargetPropertyType => typeof(GridLength);
+
+    protected override Freezable CreateInstanceCore() => new GridLengthAnimation();
+
+    public override object GetCurrentValue(object defaultOriginValue, object defaultDestinationValue, AnimationClock animationClock)
+    {
+        var from = From.Value;
+        var to = To.Value;
+        var progress = animationClock.CurrentProgress ?? 0;
+        if (EasingFunction is not null)
+            progress = EasingFunction.Ease(progress);
+        var value = from + ((to - from) * progress);
+        if (To.IsStar)
+            return new GridLength(Math.Max(0.01, value), GridUnitType.Star);
+        return new GridLength(Math.Max(0, value));
     }
 }
