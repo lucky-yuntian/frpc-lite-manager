@@ -12,13 +12,13 @@
 
 ## 当前项目速览
 
-FRPC Lite Manager 是一个单文件 Flask Web 管理器，用于在单机或小规模场景下管理 `frpc.service` 与 `/opt/frp/frpc.toml`。它额外维护 `/opt/frp/frpc-lite-manager.json` 作为管理侧完整状态，因此可以保留已禁用规则、分组和标签，而只把启用规则写入实际生效的 FRPC TOML。
+FRPC Lite Manager 是一个轻量 Flask Web 管理器，用于在单机或小规模场景下管理多个 FRPS 服务端连接与各自独立的 `frpc.toml`。它额外维护 `/opt/frp/frpc-lite-manager.json` 作为管理侧完整状态，因此可以保留已禁用规则、分组、标签和规则的服务端分配，而只把启用规则写入对应服务端的 FRPC TOML。
 
-核心代码集中在仓库根目录的 `app.py`：
+核心代码在仓库根目录的 `app.py`，页面在 `templates/index.html`：
 
-- 内嵌 HTML/CSS/JavaScript 页面。
-- 提供 `/api/*` JSON 接口。
-- 读写 `/opt/frp/frpc.toml` 和 `/opt/frp/frpc-lite-manager.json`。
+- Flask 提供 `/api/*` JSON 接口。
+- 前端为原生 HTML/CSS/JavaScript 单页应用。
+- 读写多个服务端的 `frpc.toml` 和 `/opt/frp/frpc-lite-manager.json`。
 - 通过 `systemctl` 和 `journalctl` 管理、查看 `frpc.service`。
 
 部署相关文件在 `deploy/`：

@@ -248,7 +248,7 @@
     .main {
       min-width: 0;
       display: grid;
-      grid-template-rows: var(--topbar) minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr);
     }
     .topbar {
       position: sticky;
@@ -327,7 +327,7 @@
     .page {
       min-width: 0;
       display: grid;
-      grid-template-columns: minmax(760px, 1fr) var(--rightbar);
+      grid-template-columns: minmax(660px, 1fr) var(--rightbar);
       gap: 14px;
       padding: 12px 14px 16px;
       transition: grid-template-columns .28s cubic-bezier(.22, 1, .36, 1), padding .24s cubic-bezier(.22, 1, .36, 1);
@@ -445,9 +445,16 @@
     }
     .command-row {
       display: flex;
-      gap: 12px;
+      gap: 10px;
       flex-wrap: wrap;
       justify-content: flex-end;
+    }
+    .command-row .btn {
+      padding: 0 12px;
+      white-space: nowrap;
+    }
+    .command-row .btn.primary {
+      min-width: 128px;
     }
     .btn {
       height: 38px;
@@ -510,6 +517,23 @@
       height: 18px;
       border-radius: 999px;
       background: #1d2733;
+    }
+    .section-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+    .section-head > div {
+      min-width: 0;
+    }
+    .section-head .section-title {
+      margin-bottom: 6px;
+    }
+    .section-head .btn {
+      flex: 0 0 auto;
     }
     .connection-grid {
       display: grid;
@@ -636,6 +660,9 @@
       align-items: stretch;
       padding: 0;
       overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: #fff;
     }
     .metric {
       min-height: 92px;
@@ -674,6 +701,217 @@
       height: 100%;
       background: #1f252d;
       border-radius: inherit;
+    }
+
+    .server-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .server-card {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: #fff;
+      padding: 16px;
+      box-shadow: var(--shadow-soft);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+      transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease;
+    }
+    .server-card:hover {
+      border-color: #d6e2f2;
+      box-shadow: 0 14px 32px rgba(17, 24, 39, .08);
+      transform: translateY(-1px);
+    }
+    .server-card-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .server-identity {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      min-width: 0;
+    }
+    .server-avatar {
+      width: 38px;
+      height: 38px;
+      flex: 0 0 auto;
+      border-radius: 11px;
+      display: grid;
+      place-items: center;
+      background: var(--blue-soft);
+      color: var(--blue);
+    }
+    .server-name {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 15px;
+      font-weight: 700;
+      min-width: 0;
+    }
+    .server-addr {
+      margin-top: 4px;
+      color: var(--muted);
+      font-size: 12px;
+      word-break: break-all;
+    }
+    .server-facts {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      padding: 10px 0;
+      border-top: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+    }
+    .server-facts div {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+      color: var(--muted);
+      font-size: 11px;
+    }
+    .server-facts b {
+      color: #344054;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .server-path {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+    }
+    .server-path-label {
+      color: var(--muted);
+      font-size: 11px;
+    }
+    .server-path code {
+      display: block;
+      padding: 8px 10px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fbfcfe;
+      color: #475467;
+      font-size: 11px;
+      line-height: 1.5;
+      word-break: break-all;
+    }
+    .server-card-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: auto;
+    }
+    .server-card-actions .btn.small {
+      gap: 6px;
+      padding: 0 6px;
+    }
+    .server-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 24px;
+      padding: 0 9px;
+      border-radius: 999px;
+      background: #f1f4f8;
+      color: #475467;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+      flex: 0 0 auto;
+    }
+    .server-status.ok { background: var(--green-soft); color: var(--green); }
+    .server-status.bad { background: var(--red-soft); color: var(--red); }
+    .server-status.pending { background: var(--orange-soft); color: var(--orange); }
+    .server-empty {
+      grid-column: 1 / -1;
+      display: grid;
+      justify-items: center;
+      gap: 10px;
+      padding: 48px 20px;
+      border: 1px dashed var(--line-dark);
+      border-radius: 12px;
+      background: #fbfcfe;
+      color: var(--muted);
+      text-align: center;
+    }
+    .server-empty > svg {
+      width: 30px;
+      height: 30px;
+      color: var(--faint);
+    }
+    .server-empty strong {
+      color: var(--text);
+      font-size: 15px;
+    }
+    .server-empty span {
+      max-width: 480px;
+      font-size: 12px;
+      line-height: 1.6;
+    }
+    .connection-note {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      margin-top: 14px;
+      padding: 10px 12px;
+      border: 1px solid #e3ecfa;
+      border-radius: 10px;
+      background: #f5f9ff;
+      color: #475467;
+      font-size: 12px;
+      line-height: 1.6;
+    }
+    .connection-note svg {
+      flex: 0 0 auto;
+      margin-top: 1px;
+      color: var(--blue);
+    }
+    .field-hint {
+      margin-top: 6px;
+      color: var(--faint);
+      font-size: 11px;
+      line-height: 1.5;
+    }
+    .server-modal {
+      width: min(580px, calc(100vw - 40px));
+    }
+    .server-config-preview {
+      display: grid;
+      gap: 6px;
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #fbfcfe;
+    }
+    .server-config-preview span { color: var(--muted); font-size: 11px; }
+    .server-config-preview code {
+      color: #475467;
+      font-size: 11px;
+      word-break: break-all;
+    }
+    .pill.server {
+      background: var(--blue-soft);
+      border-color: #d6e4fb;
+      color: #2f66c8;
+    }
+    .pill.all {
+      background: var(--orange-soft);
+      border-color: #ffdcbf;
+      color: #b45309;
+    }
+    .pill.bad {
+      background: var(--red-soft);
+      border-color: #ffd1d1;
+      color: var(--red);
     }
 
     .rules-panel { padding: 0; overflow: hidden; }
@@ -737,12 +975,30 @@
     .table-wrap { overflow: auto; }
     table {
       width: 100%;
-      min-width: 860px;
+      min-width: 680px;
       border-collapse: collapse;
+    }
+    .table-wrap table th:last-child,
+    .table-wrap table td:last-child {
+      position: sticky;
+      right: 0;
+      z-index: 1;
+      background: #fff;
+      box-shadow: -10px 0 14px -10px rgba(17, 24, 39, .18);
+    }
+    .table-wrap table th:last-child {
+      z-index: 2;
+      background: #fbfcfe;
+    }
+    .table-wrap table tbody tr:hover td:last-child {
+      background: #fafcff;
+    }
+    .table-wrap table tbody tr.active-row td:last-child {
+      background: #f2f7ff;
     }
     th, td {
       height: 45px;
-      padding: 0 12px;
+      padding: 0 8px;
       border-bottom: 1px solid var(--line);
       text-align: left;
       vertical-align: middle;
@@ -820,7 +1076,7 @@
     .row-actions {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      gap: 4px;
     }
     .pager {
       height: 56px;
@@ -1026,8 +1282,25 @@
     }
     .status-card.small {
       min-height: 62px;
-      grid-template-columns: 1fr 30px;
-      padding: 12px;
+      grid-template-columns: minmax(0, 1fr) 24px;
+      padding: 10px 8px;
+      gap: 6px;
+    }
+    .status-card.small .label {
+      margin-bottom: 4px;
+      font-size: 11px;
+      white-space: nowrap;
+    }
+    .status-card.small .metric-value {
+      font-size: 17px;
+    }
+    .status-card.small .circle-icon {
+      width: 24px;
+      height: 24px;
+    }
+    .status-card.small .circle-icon svg {
+      width: 13px;
+      height: 13px;
     }
     .status-card .label {
       color: var(--muted);
@@ -1049,8 +1322,8 @@
       color: var(--green);
     }
     .status-card.small .circle-icon {
-      width: 28px;
-      height: 28px;
+      width: 24px;
+      height: 24px;
     }
     .info-table {
       border: 1px solid var(--line);
@@ -1068,7 +1341,12 @@
       font-size: 12px;
     }
     .info-row:last-child { border-bottom: 0; }
-    .info-row span:first-child { color: var(--muted); }
+    .info-row span:first-child {
+      color: var(--muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
     .info-row span:last-child {
       color: #475467;
       text-align: right;
@@ -1123,6 +1401,7 @@
     .diff-card .green { color: var(--green); }
     .diff-card .orange { color: var(--orange); }
     .diff-card .gray { color: var(--muted); }
+    .diff-card .btn.small { white-space: nowrap; }
 
     .toast {
       position: fixed;
@@ -1388,30 +1667,62 @@
     }
 
     @media (max-width: 1450px) {
-      :root { --rightbar: 360px; --sidebar: 230px; }
+      :root { --rightbar: 330px; --sidebar: 230px; }
+      .brand { font-size: 15px; }
+      .brand span { white-space: nowrap; }
       .insight-grid,
       .version-grid,
       .settings-grid { grid-template-columns: 1fr; }
     }
-    @media (max-width: 1160px) {
+    @media (min-width: 1361px) and (max-width: 1450px) {
+      .page-head { flex-wrap: wrap; }
+      .command-row { width: 100%; justify-content: flex-start; }
+    }
+    @media (min-width: 1361px) and (max-width: 1560px) {
+      .table-wrap table th:nth-child(10),
+      .table-wrap table td:nth-child(10) { display: none; }
+      .table-wrap th,
+      .table-wrap td { padding: 0 6px; }
+    }
+    @media (max-width: 1360px) {
       .app-shell { grid-template-columns: 1fr; }
       .sidebar { display: none; }
+      .crumb .icon-btn { display: none; }
       .page { grid-template-columns: 1fr; }
-      .topbar { grid-template-columns: auto 1fr; }
-      .top-actions { grid-column: 1 / -1; justify-content: flex-start; }
       .search { width: min(100%, 420px); }
-      .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
       .metric { border-bottom: 1px solid var(--line); }
+      .metric:nth-child(3n) { border-right: 0; }
+      .metric:nth-last-child(-n+2) { border-bottom: 0; }
+      .insight-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .version-grid,
+      .settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     @media (max-width: 760px) {
       .page { padding: 10px; }
       .page-head { display: grid; }
+      .topbar { grid-template-columns: auto minmax(0, 1fr); }
+      .top-actions { grid-column: 1 / -1; justify-content: flex-start; }
       .connection-grid { grid-template-columns: 1fr; }
       .command-row { justify-content: flex-start; }
       .btn.primary { min-width: 0; }
       .metrics { grid-template-columns: 1fr; }
+      .metric,
+      .metric:nth-child(3n),
+      .metric:nth-last-child(-n+2) {
+        border-right: 0;
+        border-bottom: 1px solid var(--line);
+      }
+      .metric:last-child {
+        border-bottom: 0;
+      }
+      .insight-grid,
+      .version-grid,
+      .settings-grid { grid-template-columns: 1fr; }
       .status-grid { grid-template-columns: 1fr; }
       .filter-search { min-width: 100%; margin-left: 0; }
+      .server-grid { grid-template-columns: 1fr; }
+      .server-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
   </style>
 </head>
@@ -1427,10 +1738,10 @@
         <button class="nav-item" onclick="selectNav(this, 'dashboard')"><i data-lucide="gauge"></i><span>仪表盘</span></button>
         <div class="nav-section">
           <div class="nav-section-head"><i data-lucide="panel-left"></i><span>客户端</span><i class="chev" data-lucide="chevron-up"></i></div>
-          <button class="nav-child active" onclick="selectNav(this, 'client')"><span class="dot"></span><span>我的客户端</span></button>
+          <button class="nav-child active" onclick="selectNav(this, 'client')"><span class="dot"></span><span>服务端连接</span></button>
           <button class="nav-child" onclick="selectNav(this, 'groups')"><span class="dot"></span><span>客户端分组</span></button>
         </div>
-        <button class="nav-item" onclick="selectNav(this, 'rules')"><i data-lucide="git-branch"></i><span>代理规则</span></button>
+        <button class="nav-item" id="navRules" onclick="selectNav(this, 'rules')"><i data-lucide="git-branch"></i><span>代理规则</span></button>
         <button class="nav-item" onclick="selectNav(this, 'logs')"><i data-lucide="file-text"></i><span>日志中心</span></button>
         <button class="nav-item" onclick="selectNav(this, 'versions')"><i data-lucide="shield-check"></i><span>配置版本</span></button>
         <button class="nav-item" onclick="selectNav(this, 'alerts')" aria-label="告警中心"><i data-lucide="triangle-alert"></i><span>告警中心</span><span class="badge" id="navWarnings">0</span></button>
@@ -1446,7 +1757,7 @@
           <button class="icon-btn" onclick="toggleSidebar()" aria-label="菜单"><i data-lucide="menu"></i></button>
           <span>FRPC 管理</span>
           <span>/</span>
-          <span>客户端详情</span>
+          <span id="crumbView">服务端连接</span>
         </div>
 
         <div></div>
@@ -1454,7 +1765,7 @@
         <div class="top-actions">
           <label class="search">
             <i data-lucide="search"></i>
-            <input id="topSearch" placeholder="搜索客户端、规则、IP、端口..." oninput="syncSearch(this.value)">
+            <input id="topSearch" placeholder="搜索服务端、规则、IP、端口..." oninput="syncSearch(this.value)">
           </label>
           <button class="icon-btn" onclick="showHelp()" aria-label="帮助"><i data-lucide="circle-help"></i></button>
         </div>
@@ -1467,7 +1778,7 @@
             <div class="page-head">
               <div>
                 <div class="title-row">
-                  <h1>FRPC 管理页面</h1>
+                  <h1>服务端连接</h1>
                   <span class="status-chip"><span class="green-dot"></span><span id="onlineText">在线</span></span>
                 </div>
                 <div class="meta">
@@ -1478,13 +1789,36 @@
               <div class="command-row">
                 <button class="btn" onclick="refreshAll()"><i data-lucide="refresh-cw"></i>刷新状态</button>
                 <button class="btn" onclick="exportRules()"><i data-lucide="download"></i>导出配置</button>
+                <button class="btn" id="saveBtn" onclick="saveOnly()"><i data-lucide="save"></i>保存配置</button>
                 <button class="btn primary" id="restartBtn" onclick="restartService()"><i data-lucide="badge-check"></i>保存并重启</button>
               </div>
             </div>
 
             <section class="panel view-panel" data-view="dashboard" hidden>
-              <div class="section-title">仪表盘</div>
-              <div class="insight-grid">
+              <div class="section-title">运行概览</div>
+              <div class="metrics">
+                <div class="metric">
+                  <div class="metric-icon"><i data-lucide="cloud"></i></div>
+                  <div><div class="metric-label">总规则数</div><div class="metric-value" id="metricTotal">0</div><div class="metric-sub">较昨日 +0</div></div>
+                </div>
+                <div class="metric">
+                  <div class="metric-icon green"><i data-lucide="shield-check"></i></div>
+                  <div><div class="metric-label">启用中</div><div class="metric-value" id="metricEnabled">0</div><div class="metric-sub" id="metricEnabledRate">0%</div></div>
+                </div>
+                <div class="metric">
+                  <div class="metric-icon gray"><i data-lucide="lock-keyhole"></i></div>
+                  <div><div class="metric-label">TCP 规则</div><div class="metric-value" id="metricTcp">0</div></div>
+                </div>
+                <div class="metric">
+                  <div class="metric-icon gray"><i data-lucide="sun"></i></div>
+                  <div><div class="metric-label">UDP 规则</div><div class="metric-value" id="metricUdp">0</div></div>
+                </div>
+                <div class="metric">
+                  <div class="metric-icon orange"><i data-lucide="route"></i></div>
+                  <div><div class="metric-label">端口使用</div><div class="metric-value" id="metricPort">0 / 30</div><div class="usage-bar"><span id="usageBar" style="width:0%"></span></div></div>
+                </div>
+              </div>
+              <div class="insight-grid" style="margin-top:14px;">
                 <div class="insight-card">
                   <div class="label">客户端状态</div>
                   <div class="value" id="dashboardStatus">在线</div>
@@ -1493,7 +1827,7 @@
                 <div class="insight-card">
                   <div class="label">启用规则</div>
                   <div class="value" id="dashboardEnabled">0</div>
-                  <div class="desc">当前会写入 frpc.toml 并参与运行的规则数量。</div>
+                  <div class="desc">当前会写入各服务端 frpc.toml 并参与运行的规则数量。</div>
                 </div>
                 <div class="insight-card">
                   <div class="label">健康提醒</div>
@@ -1509,97 +1843,32 @@
             </section>
 
             <section class="panel" data-view="client">
-              <div class="section-title">连接配置</div>
-              <div class="connection-grid">
-                <div class="field">
-                  <label for="serverAddr">服务端地址</label>
-                  <input class="input" id="serverAddr" placeholder="例如 frps.example.com">
-                </div>
-                <div class="field">
-                  <label for="serverPort">服务端端口</label>
-                  <input class="input" id="serverPort" type="number" placeholder="例如 7000">
-                </div>
-                <div class="field token-wrap">
-                  <label for="token">认证 Token</label>
-                  <input class="input" id="token" type="password" placeholder="输入 auth token">
-                  <button class="icon-btn" type="button" onclick="toggleToken()" aria-label="显示或隐藏 Token"><i data-lucide="eye-off"></i></button>
-                </div>
-                <div class="field">
-                  <label>TLS</label>
-                  <div class="switch-wrap">
-                    <label class="switch"><input id="tlsEnable" type="checkbox" checked><span class="slider"></span></label>
-                  </div>
-                </div>
-                <button class="btn" onclick="runValidation()"><i data-lucide="link"></i>连接测试</button>
-              </div>
-              <div class="connection-foot">
+              <div class="section-head">
                 <div>
-                  <span class="success-text"><i data-lucide="circle-check"></i><span id="connectText">等待检测</span></span>
-                  <span style="margin-left:18px;">延迟：<b id="latencyText">-</b></span>
-                  <span style="margin-left:18px;">版本：<b>0.60.0</b></span>
-                  <span style="margin-left:18px;">协议：<b id="protoText">TCP</b></span>
+                  <div class="section-title">服务端列表</div>
+                  <div class="section-desc">可添加多个服务端，每个服务端使用独立的 frpc.toml；代理规则在“代理规则”中分配出口。</div>
                 </div>
-                <button class="soft-link" onclick="toggleAdvanced()"><span>高级选项</span><i data-lucide="chevron-down"></i></button>
+                <button class="btn primary" style="min-width:0;" onclick="addServer()"><i data-lucide="plus"></i>新增服务端</button>
               </div>
-              <div class="advanced-panel" id="advancedPanel">
-                <div class="field">
-                  <label>保存策略</label>
-                  <select class="select" id="savePolicy" onchange="markDirty(); showToast('保存策略已更新')">
-                    <option>保存前校验</option>
-                    <option>直接保存</option>
-                    <option>仅生成预览</option>
-                  </select>
-                </div>
-                <div class="field">
-                  <label>端口检测超时</label>
-                  <input class="input" id="checkTimeout" type="number" value="350" oninput="markDirty()">
-                </div>
-                <div class="field">
-                  <label>日志行数</label>
-                  <input class="input" id="logLines" type="number" value="120" oninput="markDirty()">
-                </div>
-                <div class="field">
-                  <label>变更保护</label>
-                  <select class="select" id="changeGuard" onchange="markDirty()">
-                    <option>端口冲突时阻止保存</option>
-                    <option>仅提醒</option>
-                  </select>
-                </div>
+              <div class="server-grid" id="serverGrid"></div>
+              <div class="connection-note">
+                <i data-lucide="info"></i>
+                <span>保存配置时，启用规则会写入所分配服务端的 frpc.toml；选择“全部服务器”的规则会写入每个服务端的配置文件。删除服务端前请先把下属规则改到其他服务端。“测试连接”只检测 TCP 端口可达，是否能登录 FRP 以服务端 FRPS 客户端列表或 frpc 日志为准。</span>
               </div>
             </section>
 
-            <section class="panel metrics" data-view="client">
-              <div class="metric">
-                <div class="metric-icon"><i data-lucide="cloud"></i></div>
-                <div><div class="metric-label">总规则数</div><div class="metric-value" id="metricTotal">0</div><div class="metric-sub">较昨日 +0</div></div>
-              </div>
-              <div class="metric">
-                <div class="metric-icon green"><i data-lucide="shield-check"></i></div>
-                <div><div class="metric-label">启用中</div><div class="metric-value" id="metricEnabled">0</div><div class="metric-sub" id="metricEnabledRate">0%</div></div>
-              </div>
-              <div class="metric">
-                <div class="metric-icon gray"><i data-lucide="lock-keyhole"></i></div>
-                <div><div class="metric-label">TCP 规则</div><div class="metric-value" id="metricTcp">0</div></div>
-              </div>
-              <div class="metric">
-                <div class="metric-icon gray"><i data-lucide="sun"></i></div>
-                <div><div class="metric-label">UDP 规则</div><div class="metric-value" id="metricUdp">0</div></div>
-              </div>
-              <div class="metric">
-                <div class="metric-icon orange"><i data-lucide="route"></i></div>
-                <div><div class="metric-label">端口使用</div><div class="metric-value" id="metricPort">0 / 30</div><div class="usage-bar"><span id="usageBar" style="width:0%"></span></div></div>
-              </div>
-            </section>
-
-            <section class="panel rules-panel" data-view="client rules">
+            <section class="panel rules-panel" data-view="rules" hidden>
               <div class="rules-head">
-                <div class="section-title">代理规则列表</div>
+                <div class="section-title">规则列表</div>
                 <div class="filters">
                   <button class="seg active" data-filter="all" onclick="setFilter('all')">全部 <span id="countAll">0</span></button>
                   <button class="seg" data-filter="enabled" onclick="setFilter('enabled')">启用中 <span id="countEnabled">0</span></button>
                   <button class="seg" data-filter="disabled" onclick="setFilter('disabled')">已禁用 <span id="countDisabled">0</span></button>
                   <button class="seg" data-filter="tcp" onclick="setFilter('tcp')">TCP <span id="countTcp">0</span></button>
                   <button class="seg" data-filter="udp" onclick="setFilter('udp')">UDP <span id="countUdp">0</span></button>
+                  <select class="select" id="serverFilter" style="width:140px;height:31px;font-size:12px;" onchange="renderRules()">
+                    <option value="">全部服务端</option>
+                  </select>
                   <select class="select" id="groupFilter" style="width:128px;height:31px;font-size:12px;" onchange="renderRules()">
                     <option value="">全部分组</option>
                   </select>
@@ -1607,7 +1876,7 @@
                     <i data-lucide="search"></i>
                     <input id="searchInput" placeholder="搜索名称、地址或端口..." oninput="renderRules()">
                   </label>
-                  <button class="btn small" onclick="runValidation()"><i data-lucide="filter"></i>筛选</button>
+                  <button class="btn small" onclick="runValidation()"><i data-lucide="shield-check"></i>校验规则</button>
                 </div>
               </div>
               <div class="bulkbar">
@@ -1628,8 +1897,8 @@
                       <th>状态</th>
                       <th>协议</th>
                       <th>名称</th>
+                      <th>服务端</th>
                       <th>本地地址</th>
-                      <th>本地端口</th>
                       <th>远程端口</th>
                       <th>分组</th>
                       <th>标签</th>
@@ -1742,18 +2011,18 @@
               <div class="status-card small"><div><div class="label">启用中</div><div class="metric-value" id="sideEnabled">0</div></div><div class="circle-icon" style="background:var(--blue-soft);color:var(--blue);"><i data-lucide="badge-check"></i></div></div>
             </div>
 
-            <div class="right-title"><i data-lucide="server"></i>服务信息</div>
+            <div class="right-title"><i data-lucide="server"></i>服务端连接</div>
+            <div class="info-table" id="rightServerList"></div>
+
+            <div class="right-title"><i data-lucide="settings-2"></i>服务信息</div>
             <div class="info-table">
               <div class="info-row"><span>客户端版本</span><span>0.60.0</span></div>
-              <div class="info-row"><span>配置文件</span><span>/opt/frp/frpc.toml</span></div>
+              <div class="info-row"><span>主配置</span><span id="infoConfigPath">-</span></div>
               <div class="info-row"><span>日志路径</span><span>/var/log/frp/frpc.log</span></div>
               <div class="info-row"><span>运行用户</span><span>frp</span></div>
               <div class="info-row"><span>进程 ID</span><span id="pidText">-</span></div>
               <div class="info-row"><span>启动时间</span><span id="startText">-</span></div>
             </div>
-
-            <div class="right-title"><i data-lucide="file-code-2"></i>当前配置预览（frpc.toml）</div>
-            <div class="codebox" id="previewBox"><button class="copy-btn" onclick="copyPreview()"><i data-lucide="copy"></i>复制</button><span id="tomlPreview">加载中...</span></div>
 
             <div class="right-title"><i data-lucide="history"></i>变更对比 <span style="font-weight:400;color:var(--muted);font-size:12px;">与上次保存的配置对比</span></div>
             <div class="diff-card">
@@ -1792,6 +2061,11 @@
               <option value="http">HTTP</option>
               <option value="https">HTTPS</option>
             </select>
+          </div>
+          <div class="field">
+            <label for="editServer">服务端</label>
+            <select class="select" id="editServer" onchange="syncEditorServerHint()"></select>
+            <div class="field-hint" id="editServerHint"></div>
           </div>
           <div class="field">
             <label for="editGroup">分组</label>
@@ -1836,6 +2110,53 @@
       </div>
     </div>
   </div>
+  <div class="rule-modal-backdrop" id="serverModalBackdrop" role="dialog" aria-modal="true" aria-labelledby="serverModalTitle" onclick="handleServerModalBackdrop(event)">
+    <div class="rule-modal server-modal" id="serverModal">
+      <div class="rule-modal-head">
+        <div>
+          <div class="rule-modal-title" id="serverModalTitle">新增服务端</div>
+          <div class="rule-modal-subtitle">每个服务端使用独立的 frpc.toml，并可在代理规则中单独分配。</div>
+        </div>
+        <button class="icon-btn" onclick="closeServerEditor()" aria-label="关闭编辑"><i data-lucide="x"></i></button>
+      </div>
+      <div class="rule-modal-body">
+        <div class="rule-modal-grid">
+          <div class="field full">
+            <label for="serverName">名称</label>
+            <input class="input" id="serverName" placeholder="例如 香港节点 / 家里 NAS">
+            <div class="field-hint">名称用于在代理规则中识别这个服务端。</div>
+          </div>
+          <div class="field">
+            <label for="serverAddr">服务端地址</label>
+            <input class="input" id="serverAddr" placeholder="例如 frps.example.com">
+          </div>
+          <div class="field">
+            <label for="serverPort">服务端端口</label>
+            <input class="input" id="serverPort" type="number" placeholder="例如 7000">
+          </div>
+          <div class="field full token-wrap">
+            <label for="serverToken">认证 Token</label>
+            <input class="input" id="serverToken" type="password" placeholder="输入 auth token">
+            <button class="icon-btn" type="button" onclick="toggleServerToken()" aria-label="显示或隐藏 Token"><i data-lucide="eye-off"></i></button>
+          </div>
+          <div class="field">
+            <label>TLS</label>
+            <div class="switch-wrap">
+              <label class="switch"><input id="serverTls" type="checkbox" checked><span class="slider"></span></label>
+            </div>
+          </div>
+          <div class="server-config-preview field full">
+            <span>配置文件</span>
+            <code class="mono" id="serverConfigPath">保存配置后自动生成</code>
+          </div>
+        </div>
+      </div>
+      <div class="rule-modal-actions">
+        <button class="btn" onclick="closeServerEditor()">取消</button>
+        <button class="btn primary" id="saveServerBtn" style="min-width:0;" onclick="saveServerFromEditor()">保存服务端</button>
+      </div>
+    </div>
+  </div>
   <div class="restart-backdrop" id="restartBackdrop" role="dialog" aria-modal="true" aria-live="polite">
     <div class="restart-modal">
       <div class="restart-icon spinning" id="restartIcon" aria-hidden="true">
@@ -1846,7 +2167,7 @@
         </svg>
       </div>
       <h2 class="restart-title" id="restartTitle">正在重启</h2>
-      <p class="restart-text" id="restartText">正在保存配置并重启 frpc.service...</p>
+      <p class="restart-text" id="restartText">正在保存各服务端配置并重启 frpc.service...</p>
       <button class="btn restart-close" id="restartCloseBtn" onclick="hideRestartModal()">完成</button>
     </div>
   </div>
@@ -1854,17 +2175,19 @@
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
   <script>
     let proxies = [];
+    let servers = [];
+    let serverTests = {};
     let selectedIds = new Set();
     let editingId = null;
+    let editingServerId = null;
     let activeFilter = 'all';
     let latestValidation = { errors: [], warnings: [], portChecks: [] };
-    let currentToml = '';
     let loadedAt = new Date();
     let currentPage = 1;
     let pageSize = 20;
     let dirty = false;
     let rightPanelCollapsed = false;
-    let tokenVisible = false;
+    let serverTokenVisible = false;
     let lastSavedSnapshot = '';
     let originalEdit = null;
     let currentView = 'client';
@@ -1905,20 +2228,9 @@
       refreshIcons();
     }
 
-    function debounce(fn, wait = 250) {
-      let timer;
-      return (...args) => {
-        clearTimeout(timer);
-        timer = setTimeout(() => fn(...args), wait);
-      };
-    }
-
-    const schedulePreview = debounce(() => previewToml(false), 300);
-
     function markDirty() {
       dirty = true;
       updateDirtyState();
-      schedulePreview();
     }
 
     function clearDirty() {
@@ -1967,8 +2279,109 @@
         customDomains: Array.isArray(p.customDomains) ? p.customDomains : [],
         enabled: p.enabled !== false,
         group: p.group || '',
-        tags: Array.isArray(p.tags) ? p.tags : []
+        tags: Array.isArray(p.tags) ? p.tags : [],
+        serverId: p.serverId || (servers[0]?.id || 'all')
       };
+    }
+
+    function makeServerId() {
+      try {
+        if (window.crypto && crypto.randomUUID) return 'srv-' + crypto.randomUUID().slice(0, 8);
+      } catch (e) {}
+      return 'srv-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    }
+
+    function normalizeServer(s = {}) {
+      return {
+        id: s.id || makeServerId(),
+        name: s.name || '',
+        serverAddr: s.serverAddr || '',
+        serverPort: s.serverPort === 0 || s.serverPort ? s.serverPort : '',
+        token: s.token || '',
+        tlsEnable: s.tlsEnable !== false,
+        configPath: s.configPath || '',
+        configExists: !!s.configExists,
+        configUpdatedAt: s.configUpdatedAt || '',
+        serviceName: s.serviceName || '',
+        serviceActive: typeof s.serviceActive === 'boolean' ? s.serviceActive : null
+      };
+    }
+
+    function defaultServerId() {
+      return servers[0]?.id || 'all';
+    }
+
+    function serverName(serverId) {
+      if (serverId === 'all') return '全部服务器';
+      return servers.find(item => item.id === serverId)?.name || '已删除的服务端';
+    }
+
+    function ruleAppliesToServer(proxy, serverId) {
+      return proxy.serverId === 'all' || proxy.serverId === serverId;
+    }
+
+    function rulesShareServer(a, b) {
+      return a === 'all' || b === 'all' || a === b;
+    }
+
+    function serverRuleStats(serverId) {
+      const items = proxies.filter(proxy => ruleAppliesToServer(proxy, serverId));
+      return {
+        total: items.length,
+        enabled: items.filter(proxy => proxy.enabled).length,
+        all: items.filter(proxy => proxy.serverId === 'all').length
+      };
+    }
+
+    function serverBadge(serverId) {
+      if (serverId === 'all') return '<span class="pill all">全部服务器</span>';
+      const found = servers.find(item => item.id === serverId);
+      if (!found) return '<span class="pill bad">已删除的服务端</span>';
+      return `<span class="pill server">${escapeHtml(found.name)}</span>`;
+    }
+
+    function fillServerSelect(select, selected) {
+      if (!select) return;
+      const ids = new Set(servers.map(server => server.id));
+      const options = ['<option value="all">全部服务器</option>'];
+      servers.forEach(server => {
+        options.push(`<option value="${escapeHtml(server.id)}">${escapeHtml(server.name)}</option>`);
+      });
+      if (selected && selected !== 'all' && !ids.has(selected)) {
+        options.push(`<option value="${escapeHtml(selected)}">已删除的服务端</option>`);
+      }
+      select.innerHTML = options.join('');
+      select.value = selected || 'all';
+      if (!select.value) select.value = 'all';
+    }
+
+    function syncEditorServerHint() {
+      const hint = $('editServerHint');
+      if (!hint) return;
+      const selected = $('editServer')?.value || 'all';
+      if (!servers.length) {
+        hint.textContent = '还没有服务端连接，请先在“服务端连接”中添加。';
+        return;
+      }
+      hint.textContent = selected === 'all'
+        ? '该规则会写入所有服务端的 frpc.toml。'
+        : `该规则只写入 “${serverName(selected)}” 的 frpc.toml。`;
+    }
+
+    function updateServerSelects() {
+      const editServer = $('editServer');
+      if (editServer) {
+        fillServerSelect(editServer, editServer.value || defaultServerId());
+        syncEditorServerHint();
+      }
+      const filter = $('serverFilter');
+      if (filter) {
+        const current = filter.value;
+        filter.innerHTML = '<option value="">全部服务端</option>' + servers.map(server => (
+          `<option value="${escapeHtml(server.id)}">${escapeHtml(server.name)}</option>`
+        )).join('');
+        filter.value = servers.some(server => server.id === current) ? current : '';
+      }
     }
 
     function normalizePortLimit(value) {
@@ -2005,12 +2418,15 @@
       const portLimitInput = $('portLimitInput');
       const portLimit = normalizePortLimit(portLimitInput?.value || appSettings.portLimit);
       return {
-        server: {
-          serverAddr: $('serverAddr').value.trim(),
-          serverPort: Number($('serverPort').value),
-          token: $('token').value,
-          tlsEnable: $('tlsEnable').checked
-        },
+        servers: servers.map(server => ({
+          id: server.id,
+          name: String(server.name || '').trim(),
+          serverAddr: String(server.serverAddr || '').trim(),
+          serverPort: server.serverPort === '' || server.serverPort === null || server.serverPort === undefined ? '' : Number(server.serverPort),
+          token: String(server.token || ''),
+          tlsEnable: !!server.tlsEnable,
+          configPath: server.configPath || ''
+        })),
         proxies: proxies.map(p => ({
           name: String(p.name || '').trim(),
           type: p.type,
@@ -2020,7 +2436,8 @@
           customDomains: (p.customDomains || []).map(s => String(s).trim()).filter(Boolean),
           enabled: !!p.enabled,
           group: String(p.group || '').trim(),
-          tags: (p.tags || []).map(s => String(s).trim()).filter(Boolean)
+          tags: (p.tags || []).map(s => String(s).trim()).filter(Boolean),
+          serverId: p.serverId || 'all'
         })),
         settings: {
           portLimit
@@ -2042,8 +2459,8 @@
     }
 
     const viewTitles = {
-      dashboard: 'FRPC 仪表盘',
-      client: 'FRPC 管理页面',
+      dashboard: '仪表盘',
+      client: '服务端连接',
       groups: '客户端分组',
       rules: '代理规则',
       logs: '日志中心',
@@ -2065,15 +2482,19 @@
         const views = (el.dataset.view || '').split(/\s+/);
         el.hidden = !views.includes(view);
       });
-      if (!['client', 'rules'].includes(view) && editingId) closeEditor();
-      document.querySelector('h1').textContent = viewTitles[view] || 'FRPC 管理页面';
+      if (view !== 'rules' && editingId) closeEditor();
+      if (view !== 'client' && $('serverModalBackdrop')?.classList.contains('show')) closeServerEditor();
+      const title = viewTitles[view] || 'FRPC 管理页面';
+      document.querySelector('h1').textContent = title;
+      const crumb = $('crumbView');
+      if (crumb) crumb.textContent = title;
       if (view === 'logs') loadLogs();
       renderAuxiliaryViews();
       refreshIcons();
     }
 
     function setEditorVisible(visible) {
-      const canShow = ['client', 'rules'].includes(currentView);
+      const canShow = currentView === 'rules';
       const shouldShow = !!visible && canShow;
       const modal = $('ruleModalBackdrop');
       if (!modal) return;
@@ -2101,7 +2522,7 @@
     }
 
     function showHelp() {
-      showToast('支持编辑规则、批量启停、保存预览、导出配置和重启 FRPC');
+      showToast('支持多服务端连接、按服务端分配规则、批量启停、导出配置和重启 FRPC');
     }
 
     function validationPortMap() {
@@ -2113,13 +2534,15 @@
     function filteredRules() {
       const q = $('searchInput').value.trim().toLowerCase();
       const group = $('groupFilter').value;
+      const serverId = $('serverFilter')?.value || '';
       return proxies.filter(p => {
         if (activeFilter === 'enabled' && !p.enabled) return false;
         if (activeFilter === 'disabled' && p.enabled) return false;
         if (['tcp', 'udp'].includes(activeFilter) && p.type !== activeFilter) return false;
         if (group && p.group !== group) return false;
+        if (serverId && !ruleAppliesToServer(p, serverId)) return false;
         if (!q) return true;
-        return [p.name, p.type, p.localIP, p.localPort, p.remotePort, p.group, ...(p.tags || []), ...(p.customDomains || [])]
+        return [p.name, p.type, p.localIP, p.localPort, p.remotePort, p.group, serverName(p.serverId), ...(p.tags || []), ...(p.customDomains || [])]
           .join(' ')
           .toLowerCase()
           .includes(q);
@@ -2172,8 +2595,269 @@
     function renderAuxiliaryViews() {
       renderGroupSummary();
       renderAlerts();
+      renderRightServerList();
       $('dashboardStatus').textContent = $('onlineText').textContent || '在线';
       $('versionLastSync').textContent = $('lastSync').textContent || '-';
+    }
+
+    function serverStatusHtml(server) {
+      const test = serverTests[server.id];
+      if (test?.loading) return '<span class="server-status pending">检测中...</span>';
+      if (test) {
+        return `<span class="server-status ${test.reachable ? 'ok' : 'bad'}"><span class="dot"></span>${test.reachable ? `TCP 可达 ${test.latencyMs}ms` : 'TCP 不可达'}</span>`;
+      }
+      if (server.serviceActive === true) {
+        return '<span class="server-status ok"><span class="dot"></span>运行中</span>';
+      }
+      if (server.serviceActive === false) {
+        return '<span class="server-status bad"><span class="dot"></span>未运行</span>';
+      }
+      if (server.configExists) return '<span class="server-status pending"><span class="dot"></span>配置已生成</span>';
+      return '<span class="server-status pending"><span class="dot"></span>待保存</span>';
+    }
+
+    function renderServers() {
+      const grid = $('serverGrid');
+      if (!grid) return;
+      if (!servers.length) {
+        grid.innerHTML = `
+          <div class="server-empty">
+            <i data-lucide="server-off"></i>
+            <strong>还没有服务端连接</strong>
+            <span>新增服务端后，每条代理规则可以选择转发到指定服务端，或选择“全部服务器”。</span>
+            <button class="btn primary" style="min-width:0;" onclick="addServer()"><i data-lucide="plus"></i>新增服务端</button>
+          </div>`;
+        renderRightServerList();
+        refreshIcons();
+        return;
+      }
+      grid.innerHTML = servers.map(server => {
+        const stats = serverRuleStats(server.id);
+        const address = [server.serverAddr, server.serverPort].filter(Boolean).join(':');
+        return `<article class="server-card">
+          <div class="server-card-head">
+            <div class="server-identity">
+              <span class="server-avatar"><i data-lucide="server"></i></span>
+              <div>
+                <div class="server-name">${escapeHtml(server.name)} ${stats.all ? `<span class="pill all">含全部服务器规则 ${stats.all}</span>` : ''}</div>
+                <div class="server-addr mono">${escapeHtml(address || '尚未填写服务端地址')}</div>
+              </div>
+            </div>
+            ${serverStatusHtml(server)}
+          </div>
+          <div class="server-facts">
+            <div><span>总规则</span><b>${stats.total}</b></div>
+            <div><span>启用中</span><b>${stats.enabled}</b></div>
+            <div><span>TLS</span><b>${server.tlsEnable ? '已开启' : '已关闭'}</b></div>
+          </div>
+          <div class="server-path">
+            <span class="server-path-label">配置文件${server.configUpdatedAt ? ` · 更新于 ${escapeHtml(server.configUpdatedAt)}` : ''}</span>
+            <code class="mono">${escapeHtml(server.configPath || '保存配置后自动生成')}</code>
+          </div>
+          <div class="server-card-actions">
+            <button class="btn small" onclick="editServer('${server.id}')"><i data-lucide="pencil"></i>编辑</button>
+            <button class="btn small" onclick="testServer('${server.id}')" ${serverTests[server.id]?.loading ? 'disabled' : ''}><i data-lucide="plug-zap"></i>${serverTests[server.id]?.loading ? '检测中' : '测试连接'}</button>
+            <button class="btn small" onclick="openServerRules('${server.id}')"><i data-lucide="git-branch"></i>管理规则</button>
+            <button class="btn small danger" onclick="deleteServer('${server.id}')"><i data-lucide="trash-2"></i>删除</button>
+          </div>
+        </article>`;
+      }).join('');
+      renderRightServerList();
+      refreshIcons();
+    }
+
+    function renderRightServerList() {
+      const table = $('rightServerList');
+      if (!table) return;
+      table.innerHTML = servers.length
+        ? servers.map(server => {
+            const address = [server.serverAddr, server.serverPort].filter(Boolean).join(':');
+            return `<div class="info-row"><span>${escapeHtml(server.name)}</span><span title="${escapeHtml(address || '未配置')}">${escapeHtml(address || '未配置')}</span></div>`;
+          }).join('')
+        : '<div class="info-row"><span>服务端</span><span>尚未添加</span></div>';
+      const pathEl = $('infoConfigPath');
+      if (pathEl) {
+        const primaryPath = servers[0]?.configPath || '-';
+        pathEl.textContent = primaryPath;
+        pathEl.title = primaryPath;
+      }
+    }
+
+    function uniqueServerName(base) {
+      const names = new Set(servers.map(server => server.name));
+      if (!names.has(base)) return base;
+      let index = 2;
+      while (names.has(`${base} ${index}`)) index += 1;
+      return `${base} ${index}`;
+    }
+
+    function resetServerTokenVisibility() {
+      serverTokenVisible = false;
+      $('serverToken').type = 'password';
+      const button = document.querySelector('#serverModal .token-wrap .icon-btn');
+      if (button) button.innerHTML = '<i data-lucide="eye-off"></i>';
+    }
+
+    function showServerEditor() {
+      $('serverModalBackdrop').classList.add('show');
+      document.body.style.overflow = 'hidden';
+      setTimeout(() => $('serverName')?.focus(), 60);
+      refreshIcons();
+    }
+
+    function addServer() {
+      editingServerId = null;
+      $('serverModalTitle').textContent = '新增服务端';
+      $('serverName').value = uniqueServerName('服务端');
+      $('serverAddr').value = '';
+      $('serverPort').value = '';
+      $('serverToken').value = '';
+      resetServerTokenVisibility();
+      $('serverTls').checked = true;
+      $('serverConfigPath').textContent = '保存配置后自动生成';
+      showServerEditor();
+    }
+
+    function editServer(id) {
+      const server = servers.find(item => item.id === id);
+      if (!server) return;
+      editingServerId = id;
+      $('serverModalTitle').textContent = '编辑服务端';
+      $('serverName').value = server.name || '';
+      $('serverAddr').value = server.serverAddr || '';
+      $('serverPort').value = server.serverPort || '';
+      $('serverToken').value = server.token || '';
+      resetServerTokenVisibility();
+      $('serverTls').checked = server.tlsEnable !== false;
+      $('serverConfigPath').textContent = server.configPath || '保存配置后自动生成';
+      showServerEditor();
+    }
+
+    function closeServerEditor() {
+      editingServerId = null;
+      $('serverModalBackdrop').classList.remove('show');
+      document.body.style.overflow = '';
+    }
+
+    function handleServerModalBackdrop(event) {
+      if (event.target === $('serverModalBackdrop')) closeServerEditor();
+    }
+
+    function toggleServerToken() {
+      serverTokenVisible = !serverTokenVisible;
+      $('serverToken').type = serverTokenVisible ? 'text' : 'password';
+      const button = document.querySelector('#serverModal .token-wrap .icon-btn');
+      if (button) button.innerHTML = `<i data-lucide="${serverTokenVisible ? 'eye' : 'eye-off'}"></i>`;
+      refreshIcons();
+    }
+
+    function saveServerFromEditor() {
+      const name = $('serverName').value.trim();
+      const serverAddr = $('serverAddr').value.trim();
+      const port = Number($('serverPort').value);
+      const token = $('serverToken').value;
+      if (!name) return showToast('服务端名称不能为空', 'error');
+      if (name === '全部服务器') return showToast('名称不能使用“全部服务器”', 'error');
+      if (servers.some(server => server.id !== editingServerId && server.name === name)) {
+        return showToast('服务端名称不能重复', 'error');
+      }
+      if (!serverAddr) return showToast('服务端地址不能为空', 'error');
+      if (!Number.isInteger(port) || port < 1 || port > 65535) {
+        return showToast('服务端端口必须是 1-65535 之间的数字', 'error');
+      }
+      if (!token) return showToast('认证 Token 不能为空', 'error');
+      const data = {
+        name,
+        serverAddr,
+        serverPort: port,
+        token,
+        tlsEnable: $('serverTls').checked
+      };
+      if (editingServerId) {
+        const server = servers.find(item => item.id === editingServerId);
+        if (server) Object.assign(server, data);
+        delete serverTests[editingServerId];
+        showToast('服务端已更新');
+      } else {
+        servers.push({
+          id: makeServerId(),
+          ...data,
+          configPath: '',
+          configExists: false,
+          configUpdatedAt: ''
+        });
+        showToast('服务端已添加，保存配置后生成 frpc.toml');
+      }
+      markDirty();
+      closeServerEditor();
+      updateServerSelects();
+      renderServers();
+      renderRules();
+      renderAuxiliaryViews();
+    }
+
+    function deleteServer(id) {
+      const server = servers.find(item => item.id === id);
+      if (!server) return;
+      const ownedRules = proxies.filter(proxy => proxy.serverId === id);
+      if (ownedRules.length) {
+        return showToast(`该服务端下还有 ${ownedRules.length} 条规则，请先在“代理规则”中改到其他服务端或“全部服务器”`, 'error');
+      }
+      if (!confirm(`确认删除服务端 “${server.name}”？已生成的配置文件不会被删除。`)) return;
+      servers = servers.filter(item => item.id !== id);
+      delete serverTests[id];
+      markDirty();
+      updateServerSelects();
+      renderServers();
+      renderRules();
+      renderAuxiliaryViews();
+      showToast('服务端已删除');
+    }
+
+    async function testServer(id) {
+      const server = servers.find(item => item.id === id);
+      if (!server) return;
+      if (!server.serverAddr || !server.serverPort) {
+        return showToast('先填写服务端地址和端口', 'error');
+      }
+      serverTests[id] = { loading: true };
+      renderServers();
+      try {
+        const res = await fetch('/api/server-test', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ server: {
+            serverAddr: server.serverAddr,
+            serverPort: server.serverPort
+          } })
+        });
+        const data = await res.json();
+        serverTests[id] = {
+          loading: false,
+          reachable: !!data.reachable,
+          latencyMs: data.latencyMs,
+          message: data.message || ''
+        };
+        showToast(
+          data.reachable
+            ? `TCP 端口可达，延迟 ${data.latencyMs}ms（未验证 FRP 登录）`
+            : (data.message || 'TCP 端口不可达'),
+          data.reachable ? 'success' : 'error'
+        );
+      } catch (e) {
+        serverTests[id] = { loading: false, reachable: false, message: '请求失败' };
+        showToast('连接测试失败，请检查管理服务状态', 'error');
+      }
+      renderServers();
+    }
+
+    function openServerRules(id) {
+      const button = $('navRules');
+      if (button) selectNav(button, 'rules');
+      updateServerSelects();
+      const filter = $('serverFilter');
+      if (filter) filter.value = servers.some(server => server.id === id) ? id : '';
+      renderRules();
     }
 
     function renderGroupSummary() {
@@ -2226,6 +2910,7 @@
       if (!pageItems.length) {
         body.innerHTML = `<tr><td colspan="11" class="empty">暂无匹配的规则。可以新增规则，或调整筛选条件。</td></tr>`;
         updateMetrics();
+        renderServers();
         refreshIcons();
         return;
       }
@@ -2244,8 +2929,8 @@
           <td><label class="mini-switch" onclick="event.stopPropagation()"><input type="checkbox" ${p.enabled ? 'checked' : ''} onchange="setRuleEnabled('${p._id}', this.checked)"><span class="mini-slider"></span></label></td>
           <td><span class="pill">${escapeHtml(p.type.toUpperCase())}</span></td>
           <td>${escapeHtml(p.name || '未命名')}</td>
-          <td>${escapeHtml(p.localIP || '-')}</td>
-          <td>${escapeHtml(p.localPort || '-')}</td>
+          <td>${serverBadge(p.serverId)}</td>
+          <td><span class="mono">${escapeHtml(p.localIP || '-')}:${escapeHtml(p.localPort || '-')}</span></td>
           <td>${target}</td>
           <td>${group}</td>
           <td>${tags}</td>
@@ -2258,6 +2943,7 @@
         </tr>`;
       }).join('');
       updateMetrics();
+      renderServers();
       refreshIcons();
     }
 
@@ -2300,7 +2986,6 @@
       if (editingId === id && $('ruleModalBackdrop')?.classList.contains('show')) $('editEnabled').checked = enabled;
       markDirty();
       renderRules();
-      previewToml(false);
     }
 
     function setSelectedEnabled(enabled) {
@@ -2310,7 +2995,6 @@
       });
       markDirty();
       renderRules();
-      previewToml(false);
       showToast(`已${enabled ? '启用' : '禁用'} ${selectedIds.size} 条规则`);
     }
 
@@ -2324,7 +3008,6 @@
       if (copies.length) editRule(copies[0]._id);
       markDirty();
       renderRules();
-      previewToml(false);
       showToast(`已复制 ${copies.length} 条规则`);
     }
 
@@ -2338,7 +3021,6 @@
       markDirty();
       renderRules();
       renderAuxiliaryViews();
-      previewToml(false);
       showToast('已删除选中规则');
     }
 
@@ -2352,7 +3034,6 @@
       markDirty();
       renderRules();
       renderAuxiliaryViews();
-      previewToml(false);
     }
 
     function duplicateRule(id) {
@@ -2364,11 +3045,10 @@
       markDirty();
       renderRules();
       renderAuxiliaryViews();
-      previewToml(false);
     }
 
     function addRule() {
-      const item = normalizeProxy({ name: uniqueRuleName('新规则'), type: 'tcp', localIP: '127.0.0.1', localPort: 8080, remotePort: 18080, enabled: true, group: '未分组' });
+      const item = normalizeProxy({ name: uniqueRuleName('新规则'), type: 'tcp', localIP: '127.0.0.1', localPort: 8080, remotePort: 18080, enabled: true, group: '未分组', serverId: defaultServerId() });
       proxies.unshift(item);
       editRule(item._id);
       currentPage = 1;
@@ -2392,6 +3072,9 @@
       setEditorVisible(true);
       $('editName').value = p.name || '';
       $('editType').value = p.type || 'tcp';
+      updateServerSelects();
+      fillServerSelect($('editServer'), p.serverId || defaultServerId());
+      syncEditorServerHint();
       $('editGroup').value = p.group || '';
       $('editLocalIP').value = p.localIP || '127.0.0.1';
       $('editLocalPort').value = p.localPort || '';
@@ -2412,6 +3095,8 @@
       $('editType').value = 'tcp';
       $('editLocalIP').value = '127.0.0.1';
       $('editEnabled').checked = true;
+      fillServerSelect($('editServer'), defaultServerId());
+      syncEditorServerHint();
       syncEditorType();
       renderTagPreview();
       $('drawerWarning').style.display = 'none';
@@ -2429,6 +3114,8 @@
       const original = JSON.parse(originalEdit);
       $('editName').value = original.name;
       $('editType').value = original.type;
+      fillServerSelect($('editServer'), original.serverId || defaultServerId());
+      syncEditorServerHint();
       $('editGroup').value = original.group;
       $('editLocalIP').value = original.localIP;
       $('editLocalPort').value = original.localPort;
@@ -2459,7 +3146,8 @@
         remotePort: $('editRemotePort').value === '' ? '' : Number($('editRemotePort').value),
         customDomains: $('editDomains').value.split(',').map(s => s.trim()).filter(Boolean),
         tags: $('editTags').value.split(',').map(s => s.trim()).filter(Boolean),
-        enabled: $('editEnabled').checked
+        enabled: $('editEnabled').checked,
+        serverId: $('editServer').value || 'all'
       };
     }
 
@@ -2486,10 +3174,6 @@
 
     $('editTags').addEventListener('input', renderTagPreview);
     ['editName', 'editLocalPort', 'editRemotePort'].forEach(id => $(id).addEventListener('input', renderEditorWarning));
-    ['serverAddr', 'serverPort', 'token', 'tlsEnable'].forEach(id => {
-      $(id).addEventListener('input', markDirty);
-      $(id).addEventListener('change', markDirty);
-    });
     ['editName', 'editType', 'editGroup', 'editLocalIP', 'editLocalPort', 'editRemotePort', 'editDomains', 'editTags', 'editEnabled'].forEach(id => {
       $(id).addEventListener('input', () => {
         renderEditorWarning();
@@ -2502,13 +3186,23 @@
     });
 
     function renderEditorWarning() {
+      if (!['tcp', 'udp'].includes($('editType').value)) {
+        $('drawerWarning').style.display = 'none';
+        return;
+      }
       const port = Number($('editRemotePort').value || 0);
-      const duplicate = port && proxies.find(p => p._id !== editingId && Number(p.remotePort) === port && p.enabled);
+      const serverId = $('editServer')?.value || 'all';
+      const duplicate = port && proxies.find(p => (
+        p._id !== editingId
+        && Number(p.remotePort) === port
+        && p.enabled
+        && rulesShareServer(p.serverId, serverId)
+      ));
       if (!duplicate) {
         $('drawerWarning').style.display = 'none';
         return;
       }
-      $('drawerWarningText').textContent = `远程端口 ${port} 已被 “${duplicate.name || '未命名'}” 规则占用。`;
+      $('drawerWarningText').textContent = `远程端口 ${port} 已被 “${duplicate.name || '未命名'}” 规则占用（服务端：${serverName(duplicate.serverId)}）。`;
       $('drawerWarning').style.display = '';
       refreshIcons();
     }
@@ -2525,6 +3219,12 @@
       if (!data.localPort) return showToast('本地端口不能为空', 'error');
       if (['tcp', 'udp'].includes(data.type) && !data.remotePort) return showToast('远程端口不能为空', 'error');
       if (['http', 'https'].includes(data.type) && !data.customDomains.length) return showToast('域名不能为空', 'error');
+      if (data.serverId !== 'all' && !servers.some(server => server.id === data.serverId)) {
+        return showToast('所选服务端不存在，请重新选择', 'error');
+      }
+      if (data.serverId === 'all' && !servers.length) {
+        return showToast('还没有服务端连接，请先在“服务端连接”中添加', 'error');
+      }
       Object.assign(item, data);
       originalEdit = JSON.stringify(data);
       markDirty();
@@ -2532,56 +3232,41 @@
       $('searchInput').value = '';
       $('topSearch').value = '';
       $('groupFilter').value = '';
+      if ($('serverFilter')) $('serverFilter').value = '';
       currentPage = 1;
       document.querySelectorAll('.seg[data-filter]').forEach(btn => btn.classList.toggle('active', btn.dataset.filter === 'all'));
       renderRules();
       renderAuxiliaryViews();
-      previewToml(false);
       showToast('规则已更新');
       closeEditor();
     }
 
     async function loadConfig() {
+      const startedDirty = dirty;
       const res = await fetch('/api/config');
       const data = await res.json();
-      $('serverAddr').value = data.server.serverAddr || '';
-      $('serverPort').value = data.server.serverPort || '';
-      $('token').value = data.server.token || '';
-      $('tlsEnable').checked = data.server.tlsEnable !== false;
-      currentToml = data.toml || '';
+      servers = Array.isArray(data.servers) ? data.servers.map(normalizeServer) : [];
+      if (!servers.length && data.server && (data.server.serverAddr || data.server.serverPort || data.server.token)) {
+        servers = [normalizeServer({ ...data.server, id: 'srv-legacy', name: '默认服务端' })];
+      }
       appSettings = { portLimit: normalizePortLimit(data.settings?.portLimit || 30) };
       if ($('portLimitInput')) $('portLimitInput').value = String(appSettings.portLimit);
-      proxies = (data.proxies || []).map(normalizeProxy);
+      proxies = (data.proxies || []).map(p => normalizeProxy({ ...p, serverId: p.serverId || servers[0]?.id || 'all' }));
+      serverTests = {};
       selectedIds.clear();
       closeEditor();
+      closeServerEditor();
       loadedAt = new Date();
       $('lastSync').textContent = formatDate(loadedAt);
+      updateServerSelects();
+      renderServers();
       renderRules();
-      await previewToml(false);
       await runValidation(false);
-      clearDirty();
+      if (startedDirty || !dirty) clearDirty();
       renderAuxiliaryViews();
     }
 
-    async function previewToml(toast = true) {
-      const res = await fetch('/api/build-toml', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(collectConfig())
-      });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        $('tomlPreview').textContent = currentToml || data.message || '生成预览失败';
-        if (toast) showToast(data.message || '生成预览失败', 'error');
-        return;
-      }
-      $('tomlPreview').textContent = data.toml || '';
-      if (toast) showToast('已生成 TOML 预览');
-    }
-
     async function runValidation(toast = true) {
-      $('connectText').textContent = '检测中...';
-      $('latencyText').textContent = '-';
       const res = await fetch('/api/validate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -2589,22 +3274,24 @@
       });
       latestValidation = await res.json();
       const ok = !(latestValidation.errors || []).length;
-      $('connectText').textContent = ok ? '连接成功' : '配置待修正';
-      $('latencyText').textContent = ok ? '38ms' : '-';
       renderRules();
       renderAuxiliaryViews();
       if (!toast) return;
-      ok ? showToast(`校验通过，${(latestValidation.warnings || []).length} 条提醒`) : showToast(`发现 ${latestValidation.errors.length} 个错误`, 'error');
+      if (ok) {
+        showToast(`校验通过，${(latestValidation.warnings || []).length} 条提醒`);
+      } else {
+        showToast(latestValidation.errors[0] || '配置校验未通过', 'error');
+      }
     }
 
     async function saveConfig() {
-      if ($('changeGuard') && $('changeGuard').value === '端口冲突时阻止保存' && hasPortConflict()) {
-        showToast('存在远程端口冲突，已阻止保存', 'error');
+      if (hasPortConflict()) {
+        showToast('存在同一服务端的远程端口冲突，已阻止保存', 'error');
         return false;
       }
       await runValidation(false);
       if ((latestValidation.errors || []).length) {
-        showToast('存在校验错误，先修正再保存', 'error');
+        showToast(latestValidation.errors[0] || '存在校验错误，先修正再保存', 'error');
         return false;
       }
       const res = await fetch('/api/config', {
@@ -2617,13 +3304,28 @@
         showToast(data.message || '保存失败', 'error');
         return false;
       }
-      currentToml = data.toml || '';
+      if (Array.isArray(data.servers)) {
+        servers = data.servers.map(normalizeServer);
+      }
       appSettings = { portLimit: normalizePortLimit(data.settings?.portLimit || appSettings.portLimit) };
       if ($('portLimitInput')) $('portLimitInput').value = String(appSettings.portLimit);
-      await previewToml(false);
+      updateServerSelects();
+      renderServers();
+      renderRules();
+      renderAuxiliaryViews();
       clearDirty();
       showToast(data.message || '配置已保存');
       return true;
+    }
+
+    async function saveOnly() {
+      if ($('saveBtn')?.disabled) return;
+      setButtonBusy('saveBtn', true, '保存中...');
+      try {
+        await saveConfig();
+      } finally {
+        setButtonBusy('saveBtn', false);
+      }
     }
 
     function sleep(ms) {
@@ -2774,7 +3476,12 @@
 
     function exportRules() {
       const config = collectConfig();
-      const data = { exportedAt: new Date().toISOString(), server: config.server, proxies: config.proxies, settings: config.settings };
+      const data = {
+        exportedAt: new Date().toISOString(),
+        servers: config.servers,
+        proxies: config.proxies,
+        settings: config.settings
+      };
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -2819,7 +3526,7 @@
       icon.className = `restart-icon ${state === 'saving' || state === 'restarting' ? 'spinning' : ''} ${state === 'error' ? 'error' : ''}`;
       if (state === 'saving') {
         $('restartTitle').textContent = title || '正在保存';
-        $('restartText').textContent = text || '正在写入 frpc.toml 和管理状态...';
+        $('restartText').textContent = text || '正在写入各服务端 frpc.toml 和管理状态...';
       } else if (state === 'restarting') {
         $('restartTitle').textContent = title || '正在重启';
         $('restartText').textContent = text || '正在同步配置并刷新服务状态...';
@@ -2849,12 +3556,14 @@
     }
 
     function hasPortConflict() {
-      const seen = new Map();
+      const groups = new Map();
       for (const p of proxies) {
         if (!p.enabled || !['tcp', 'udp'].includes(p.type) || !p.remotePort) continue;
         const key = `${p.type}:${p.remotePort}`;
-        if (seen.has(key)) return true;
-        seen.set(key, p.name);
+        const peers = groups.get(key) || [];
+        if (peers.some(other => rulesShareServer(other.serverId, p.serverId))) return true;
+        peers.push(p);
+        groups.set(key, peers);
       }
       return false;
     }
@@ -2862,30 +3571,7 @@
     function showDiffDetails() {
       const changed = countChangedRules();
       const conflict = hasPortConflict() ? '存在端口冲突' : '无端口冲突';
-      showToast(`当前 ${dirty ? '有' : '无'}未保存变更，${changed} 条规则变化，${conflict}`);
-    }
-
-    async function copyPreview() {
-      try {
-        await navigator.clipboard.writeText($('tomlPreview').textContent || '');
-        showToast('已复制配置预览');
-      } catch (e) {
-        showToast('复制失败，请手动选择内容', 'error');
-      }
-    }
-
-    function toggleToken() {
-      tokenVisible = !tokenVisible;
-      $('token').type = tokenVisible ? 'text' : 'password';
-      const icon = document.querySelector('.token-wrap .icon-btn i');
-      if (icon) icon.setAttribute('data-lucide', tokenVisible ? 'eye' : 'eye-off');
-      refreshIcons();
-      showToast(tokenVisible ? 'Token 已显示' : 'Token 已隐藏');
-    }
-
-    function toggleAdvanced() {
-      $('advancedPanel').classList.toggle('open');
-      showToast($('advancedPanel').classList.contains('open') ? '高级选项已展开' : '高级选项已收起');
+      showToast(`当前 ${dirty ? '有' : '无'}未保存变更，${changed} 条规则变化，${servers.length} 个服务端，${conflict}`);
     }
 
     function formatDate(date) {
@@ -2893,6 +3579,7 @@
       return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
     }
 
+    showView(currentView);
     refreshIcons();
     refreshAll().catch(err => {
       console.error(err);

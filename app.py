@@ -8,7 +8,10 @@ import socket
 import atexit
 import shutil
 import re
+import textwrap
 import time
+import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from datetime import datetime
 from threading import Lock
@@ -40,6 +43,13 @@ MANAGER_METRICS = {
 DEFAULT_SETTINGS = {
     'portLimit': 30,
 }
+SERVER_ALL = 'all'
+LEGACY_SERVER_ID = 'srv-default'
+LEGACY_SERVER_NAME = '默认服务端'
+SECONDARY_UNIT_DIR = Path('/etc/systemd/system')
+SECONDARY_SERVICE_UNIT_PATH = SECONDARY_UNIT_DIR / 'frpc-server@.service'
+SECONDARY_PATH_UNIT_PATH = SECONDARY_UNIT_DIR / 'frpc-server@.path'
+SECONDARY_RELOAD_UNIT_PATH = SECONDARY_UNIT_DIR / 'frpc-server-reload@.service'
 
 
 def append_manager_log(message: str):
@@ -669,17 +679,189 @@ HTML = r'''<!doctype html>
 
 
 def normalize_rule(rule: dict):
+    rule = rule if isinstance(rule, dict) else {}
+    server_id = str(rule.get('serverId') or SERVER_ALL).strip() or SERVER_ALL
     return {
-        'name': (rule.get('name') or '').strip(),
-        'type': rule.get('type') or 'tcp',
-        'localIP': (rule.get('localIP') or '127.0.0.1').strip(),
+        'name': str(rule.get('name') or '').strip(),
+        'type': str(rule.get('type') or 'tcp').lower(),
+        'localIP': str(rule.get('localIP') or '127.0.0.1').strip(),
         'localPort': rule.get('localPort') or '',
         'remotePort': rule.get('remotePort') or '',
         'customDomains': list(rule.get('customDomains') or []),
         'enabled': rule.get('enabled', True) is not False,
-        'group': (rule.get('group') or '').strip(),
+        'group': str(rule.get('group') or '').strip(),
         'tags': list(rule.get('tags') or []),
+        'serverId': server_id,
     }
+
+
+def new_server_id():
+    return f'srv-{uuid.uuid4().hex[:8]}'
+
+
+def server_slug(name: str):
+    slug = re.sub(r'[^a-z0-9]+', '-', (name or '').strip().lower()).strip('-')
+    return slug[:32]
+
+
+def path_key(path):
+    try:
+        return os.path.normcase(os.path.abspath(os.fspath(path)))
+    except Exception:
+        return str(path)
+
+
+def normalize_server(server: dict | None, index: int = 0):
+    server = server if isinstance(server, dict) else {}
+    server_id = str(server.get('id') or '').strip() or new_server_id()
+    if server_id == SERVER_ALL:
+        server_id = new_server_id()
+    name = str(server.get('name') or '').strip() or f'服务端 {index + 1}'
+
+    port = server.get('serverPort', '')
+    if isinstance(port, str):
+        port = port.strip()
+        if port.isdigit():
+            port = int(port)
+
+    tls = server.get('tlsEnable', True)
+    if isinstance(tls, str):
+        tls = tls.strip().lower() not in ('false', '0', 'off', 'no')
+    else:
+        tls = tls is not False
+
+    return {
+        'id': server_id,
+        'name': name,
+        'serverAddr': str(server.get('serverAddr') or '').strip(),
+        'serverPort': port,
+        'token': str(server.get('token') or ''),
+        'tlsEnable': tls,
+        'configPath': str(server.get('configPath') or '').strip(),
+    }
+
+
+def normalize_servers(items):
+    servers = []
+    seen_ids = set()
+    for index, item in enumerate(items or []):
+        server = normalize_server(item, index)
+        while server['id'] in seen_ids:
+            server['id'] = new_server_id()
+        seen_ids.add(server['id'])
+        servers.append(server)
+    return servers
+
+
+def load_saved_server_paths():
+    try:
+        if not STATE_PATH.exists():
+            return {}
+        data = json.loads(STATE_PATH.read_text(encoding='utf-8'))
+    except Exception:
+        return {}
+    paths = {}
+    for item in data.get('servers') or []:
+        if not isinstance(item, dict):
+            continue
+        server_id = str(item.get('id') or '').strip()
+        config_path = str(item.get('configPath') or '').strip()
+        if server_id and config_path:
+            paths[server_id] = config_path
+    return paths
+
+
+def default_server_config_path(server, index, used):
+    if index == 0 and path_key(CONFIG_PATH) not in used:
+        return CONFIG_PATH
+    slug = server_slug(server.get('name', '')) or server.get('id') or f'server-{index + 1}'
+    suffix_text = CONFIG_PATH.suffix or '.toml'
+    candidate = CONFIG_PATH.with_name(f'{CONFIG_PATH.stem}-{slug}{suffix_text}')
+    suffix = 2
+    while path_key(candidate) in used:
+        candidate = CONFIG_PATH.with_name(f'{CONFIG_PATH.stem}-{slug}-{suffix}{suffix_text}')
+        suffix += 1
+    return candidate
+
+
+def resolve_server_config_paths(servers):
+    """Assign every server a distinct config path, preserving saved paths by server id."""
+    saved_paths = load_saved_server_paths()
+    used = set()
+    for index, server in enumerate(servers):
+        saved = saved_paths.get(server['id'])
+        path = Path(saved) if saved else None
+        if path is None or path_key(path) in used:
+            path = default_server_config_path(server, index, used)
+        server['configPath'] = str(path)
+        used.add(path_key(path))
+    return servers
+
+
+def coerce_payload_servers(payload):
+    payload = payload if isinstance(payload, dict) else {}
+    raw_servers = payload.get('servers')
+    if isinstance(raw_servers, list):
+        servers = normalize_servers(raw_servers)
+    else:
+        legacy = payload.get('server') if isinstance(payload.get('server'), dict) else {}
+        servers = normalize_servers([{
+            **legacy,
+            'id': LEGACY_SERVER_ID,
+            'name': LEGACY_SERVER_NAME,
+            'configPath': str(CONFIG_PATH),
+        }])
+    return resolve_server_config_paths(servers)
+
+
+def coerce_payload_proxies(payload, servers):
+    payload = payload if isinstance(payload, dict) else {}
+    default_id = servers[0]['id'] if servers else SERVER_ALL
+    proxies = []
+    for raw in payload.get('proxies') or []:
+        if not isinstance(raw, dict):
+            continue
+        if not raw.get('serverId'):
+            raw = {**raw, 'serverId': default_id}
+        proxies.append(normalize_rule(raw))
+    return proxies
+
+
+def build_server_tomls(servers, proxies):
+    normalized = [normalize_rule(p) for p in proxies]
+    return {
+        server['id']: build_toml(server, [
+            p for p in normalized if p['serverId'] in (server['id'], SERVER_ALL)
+        ])
+        for server in servers
+    }
+
+
+def decorate_servers(servers, proxies):
+    normalized = [normalize_rule(p) for p in proxies]
+    decorated = []
+    for server in servers:
+        items = [p for p in normalized if p['serverId'] in (server['id'], SERVER_ALL)]
+        raw_path = server.get('configPath') or ''
+        exists = False
+        updated_at = ''
+        if raw_path:
+            path = Path(raw_path)
+            try:
+                exists = path.exists()
+                if exists:
+                    updated_at = datetime.fromtimestamp(path.stat().st_mtime).strftime('%Y-%m-%d %H:%M:%S')
+            except Exception:
+                exists = False
+        decorated.append({
+            **server,
+            'configExists': exists,
+            'configUpdatedAt': updated_at,
+            'ruleCount': len(items),
+            'enabledRuleCount': sum(1 for p in items if p['enabled']),
+            'allRuleCount': sum(1 for p in items if p['serverId'] == SERVER_ALL),
+        })
+    return decorated
 
 
 def parse_config_text(text: str):
@@ -713,47 +895,91 @@ def load_state():
     if STATE_PATH.exists():
         try:
             data = json.loads(STATE_PATH.read_text(encoding='utf-8'))
-            server = data.get('server', {})
-            proxies = [normalize_rule(p) for p in data.get('proxies', [])]
             settings = normalize_settings(data.get('settings', {}))
-            return server, proxies, settings
+            raw_servers = data.get('servers')
+            raw_proxies = data.get('proxies', []) or []
+            if isinstance(raw_servers, list):
+                servers = normalize_servers(raw_servers)
+                default_id = servers[0]['id'] if servers else SERVER_ALL
+            else:
+                legacy_server = data.get('server', {})
+                if not isinstance(legacy_server, dict):
+                    legacy_server = {}
+                servers = normalize_servers([{
+                    **legacy_server,
+                    'id': LEGACY_SERVER_ID,
+                    'name': LEGACY_SERVER_NAME,
+                    'configPath': str(CONFIG_PATH),
+                }])
+                default_id = servers[0]['id']
+            proxies = []
+            for raw in raw_proxies:
+                if not isinstance(raw, dict):
+                    continue
+                if not raw.get('serverId'):
+                    raw = {**raw, 'serverId': default_id}
+                proxies.append(normalize_rule(raw))
+            resolve_server_config_paths(servers)
+            return servers, proxies, settings
         except Exception:
             pass
+
     text = CONFIG_PATH.read_text(encoding='utf-8') if CONFIG_PATH.exists() else ''
     server, proxies = parse_config_text(text) if text else ({}, [])
-    return server, proxies, normalize_settings()
+    servers = normalize_servers([{
+        **(server if isinstance(server, dict) else {}),
+        'id': LEGACY_SERVER_ID,
+        'name': LEGACY_SERVER_NAME,
+        'configPath': str(CONFIG_PATH),
+    }])
+    for proxy in proxies:
+        proxy['serverId'] = servers[0]['id']
+    resolve_server_config_paths(servers)
+    return servers, proxies, normalize_settings()
 
 
-def save_state(server: dict, proxies: list, settings: dict | None = None):
+def save_state(servers: list, proxies: list, settings: dict | None = None):
     STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
     payload = {
-        'server': server,
+        'servers': [{
+            'id': server.get('id'),
+            'name': server.get('name'),
+            'serverAddr': server.get('serverAddr'),
+            'serverPort': server.get('serverPort'),
+            'token': server.get('token'),
+            'tlsEnable': bool(server.get('tlsEnable', True)),
+            'configPath': server.get('configPath'),
+        } for server in servers],
         'proxies': [normalize_rule(p) for p in proxies],
         'settings': normalize_settings(settings),
     }
     STATE_PATH.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding='utf-8')
 
 
+def toml_string(value):
+    return json.dumps(str(value), ensure_ascii=False)
+
+
 def build_toml(server: dict, proxies: list):
     enabled_proxies = [normalize_rule(p) for p in proxies if p.get('enabled', True)]
     lines = [
-        f'serverAddr = "{server["serverAddr"]}"',
+        f'serverAddr = {toml_string(server.get("serverAddr", ""))}',
         f'serverPort = {int(server["serverPort"])}',
         'auth.method = "token"',
-        f'auth.token = "{server["token"]}"',
+        f'auth.token = {toml_string(server.get("token", ""))}',
         f'transport.tls.enable = {str(bool(server.get("tlsEnable", True))).lower()}',
         ''
     ]
     for p in enabled_proxies:
         lines.append('[[proxies]]')
-        lines.append(f'name = "{p["name"]}"')
-        lines.append(f'type = "{p["type"]}"')
-        lines.append(f'localIP = "{p["localIP"]}"')
+        lines.append(f'name = {toml_string(p["name"])}')
+        lines.append(f'type = {toml_string(p["type"])}')
+        lines.append(f'localIP = {toml_string(p["localIP"])}')
         lines.append(f'localPort = {int(p["localPort"])}')
         if p['type'] in ('tcp', 'udp'):
             lines.append(f'remotePort = {int(p["remotePort"])}')
         elif p['type'] in ('http', 'https'):
-            domains = ', '.join(f'"{d}"' for d in p.get('customDomains', []) if d)
+            domains = ', '.join(toml_string(d) for d in p.get('customDomains', []) if d)
             lines.append(f'customDomains = [{domains}]')
         lines.append('')
     return '\n'.join(lines).strip() + '\n'
@@ -767,20 +993,98 @@ def check_tcp(host: str, port: int, timeout: float = 0.5) -> bool:
         return False
 
 
-def validate_payload(server: dict, proxies: list):
+def validate_payload(servers, proxies):
     errors = []
     warnings = []
     port_checks = []
 
-    if not server.get('serverAddr'):
-        errors.append('FRPS 服务端地址不能为空')
-    if not server.get('serverPort'):
-        errors.append('FRPS 服务端端口不能为空')
-    if not server.get('token'):
-        errors.append('FRPS token 不能为空')
+    servers = normalize_servers(servers or [])
+    proxies = [normalize_rule(p) for p in (proxies or [])]
 
+    if not servers:
+        if proxies:
+            errors.append('至少需要配置一个服务端连接，或先删除全部代理规则')
+        else:
+            warnings.append('尚未添加服务端连接')
+    else:
+        seen_server_names = set()
+        seen_server_ids = set()
+        seen_config_paths = {}
+        for index, server in enumerate(servers):
+            name = server.get('name') or ''
+            label = f'[服务端 {name or index + 1}] '
+            if not name:
+                errors.append(label + '名称不能为空')
+            elif name == '全部服务器':
+                errors.append(label + '名称不能使用“全部服务器”')
+            elif name in seen_server_names:
+                errors.append(label + '名称与其他服务端重复')
+            else:
+                seen_server_names.add(name)
+
+            server_id = server.get('id')
+            if not server_id:
+                errors.append(label + '缺少服务端 ID')
+            elif server_id in seen_server_ids:
+                errors.append(label + '服务端 ID 重复')
+            else:
+                seen_server_ids.add(server_id)
+
+            if not server.get('serverAddr'):
+                errors.append(label + '服务端地址不能为空')
+            try:
+                port = int(server.get('serverPort'))
+                if port < 1 or port > 65535:
+                    raise ValueError()
+            except (TypeError, ValueError):
+                errors.append(label + '服务端端口必须是 1-65535 之间的数字')
+
+            if not server.get('token'):
+                errors.append(label + '认证 Token 不能为空')
+
+            config_path = server.get('configPath') or ''
+            if not config_path:
+                errors.append(label + '配置文件路径不能为空')
+            else:
+                key = path_key(config_path)
+                if key in seen_config_paths:
+                    errors.append(label + f'配置文件与 “{seen_config_paths[key]}” 重复')
+                else:
+                    seen_config_paths[key] = name or f'服务端 {index + 1}'
+
+        # Remote ports only need to be unique inside each server's effective rule set.
+        enabled_network_rules = [
+            p for p in proxies
+            if p['enabled'] and p['type'] in ('tcp', 'udp') and p['remotePort']
+        ]
+        conflict_keys = set()
+        for server in servers:
+            seen_ports = {}
+            for proxy in enabled_network_rules:
+                if proxy['serverId'] not in (server['id'], SERVER_ALL):
+                    continue
+                key = (proxy['type'], str(proxy['remotePort']))
+                other = seen_ports.get(key)
+                if not other:
+                    seen_ports[key] = proxy
+                    continue
+                conflict_key = (
+                    proxy['type'],
+                    str(proxy['remotePort']),
+                    tuple(sorted([other['name'], proxy['name']])),
+                )
+                if conflict_key in conflict_keys:
+                    continue
+                conflict_keys.add(conflict_key)
+                errors.append(
+                    f'[{server["name"]}] 远程端口 {proxy["remotePort"]} 与规则 '
+                    f'“{other["name"] or "未命名规则"}” 冲突'
+                )
+
+    valid_server_ids = {server['id'] for server in servers}
     seen_names = set()
-    for p in [normalize_rule(x) for x in proxies]:
+    port_targets = []
+    for p in proxies:
         name = p['name']
         label = f'[{name or "未命名规则"}] '
         if not name:
@@ -790,25 +1094,54 @@ def validate_payload(server: dict, proxies: list):
         else:
             seen_names.add(name)
 
+        if p['serverId'] != SERVER_ALL and p['serverId'] not in valid_server_ids:
+            errors.append(label + '所选服务端不存在，请重新选择')
+
         if p['type'] not in ('tcp', 'udp', 'http', 'https'):
             errors.append(label + '协议必须是 tcp/udp/http/https')
         if not p['localIP']:
             errors.append(label + '本地地址不能为空')
 
-        if p['localIP'] and p['localPort']:
-            reachable = check_tcp(p['localIP'], int(p['localPort']), timeout=0.35)
-            port_checks.append({'name': name or '未命名规则', 'host': p['localIP'], 'port': p['localPort'], 'reachable': reachable})
-            if not reachable:
-                warnings.append(label + f'本地端口 {p["localIP"]}:{p["localPort"]} 当前不可达')
+        local_port = None
+        if p['localPort'] not in ('', None):
+            try:
+                local_port = int(p['localPort'])
+                if not 1 <= local_port <= 65535:
+                    raise ValueError()
+            except (TypeError, ValueError):
+                local_port = None
+                errors.append(label + '本地端口必须是 1-65535 之间的数字')
+
+        if p['localIP'] and local_port:
+            port_targets.append((name or '未命名规则', p['localIP'], local_port))
 
         if not p['enabled']:
             continue
-        if not p['localPort']:
+        if p['localPort'] in ('', None):
             errors.append(label + '本地端口不能为空')
-        if p['type'] in ('tcp', 'udp') and not p['remotePort']:
-            errors.append(label + 'TCP/UDP 规则必须填写远端端口')
+        if p['type'] in ('tcp', 'udp'):
+            if not p['remotePort']:
+                errors.append(label + 'TCP/UDP 规则必须填写远端端口')
+            else:
+                try:
+                    remote_port = int(p['remotePort'])
+                    if not 1 <= remote_port <= 65535:
+                        raise ValueError()
+                except (TypeError, ValueError):
+                    errors.append(label + '远程端口必须是 1-65535 之间的数字')
         if p['type'] in ('http', 'https') and not p['customDomains']:
             errors.append(label + 'HTTP/HTTPS 规则必须至少填写一个域名')
+
+    if port_targets:
+        with ThreadPoolExecutor(max_workers=min(8, len(port_targets))) as executor:
+            reachable_results = list(executor.map(
+                lambda target: check_tcp(target[1], target[2], timeout=0.35),
+                port_targets,
+            ))
+        for (target_name, host, port), reachable in zip(port_targets, reachable_results):
+            port_checks.append({'name': target_name, 'host': host, 'port': port, 'reachable': reachable})
+            if not reachable:
+                warnings.append(f'[{target_name}] 本地端口 {host}:{port} 当前不可达')
 
     return {'ok': len(errors) == 0, 'errors': errors, 'warnings': warnings, 'portChecks': port_checks}
 
@@ -988,6 +1321,197 @@ def find_frpc_binary():
     return Path(found) if found else None
 
 
+def primary_config_path():
+    try:
+        servers, _, _ = load_state()
+    except Exception:
+        servers = []
+    if servers:
+        return Path(servers[0].get('configPath') or CONFIG_PATH)
+    return CONFIG_PATH
+
+
+def systemd_mode():
+    return os.name != 'nt' and has_command('systemctl')
+
+
+def frpc_service_binary():
+    if FRPC_BIN_PATH:
+        return FRPC_BIN_PATH
+    candidates = [
+        CONFIG_PATH.parent / 'frpc',
+        ROOT_DIR / '.local' / 'frpc',
+        ROOT_DIR / 'frpc',
+        Path('/usr/local/bin/frpc'),
+        Path('/usr/bin/frpc'),
+    ]
+    for candidate in candidates:
+        if candidate.exists():
+            return str(candidate)
+    found = find_frpc_binary()
+    return str(found) if found else '/opt/frp/frpc'
+
+
+def secondary_instance_name(server):
+    raw_path = str(server.get('configPath') or '').strip()
+    if not raw_path:
+        return ''
+    config_path = Path(raw_path)
+    if path_key(config_path) == path_key(CONFIG_PATH):
+        return ''
+    if config_path.parent != CONFIG_PATH.parent:
+        return ''
+    name = config_path.name
+    if not name.startswith('frpc-') or not name.endswith('.toml'):
+        return ''
+    instance = name[5:-5]
+    if not instance or '/' in instance or '\\' in instance:
+        return ''
+    return instance
+
+
+def secondary_service_names(server):
+    instance = secondary_instance_name(server)
+    if not instance:
+        return {'instance': '', 'service': '', 'path': ''}
+    return {
+        'instance': instance,
+        'service': f'frpc-server@{instance}.service',
+        'path': f'frpc-server@{instance}.path',
+    }
+
+
+def ensure_secondary_unit_templates():
+    if not systemd_mode():
+        return True, '当前不是 systemd 模式，跳过多实例模板'
+    binary = frpc_service_binary()
+    config_dir = str(CONFIG_PATH.parent)
+    systemctl = shutil.which('systemctl') or '/bin/systemctl'
+
+    service_content = textwrap.dedent(f'''\
+        [Unit]
+        Description=frp client - %i
+        After=network-online.target
+        Wants=network-online.target
+
+        [Service]
+        Type=simple
+        WorkingDirectory={config_dir}
+        ExecStart={binary} -c {config_dir}/frpc-%i.toml
+        Restart=always
+        RestartSec=5
+
+        [Install]
+        WantedBy=multi-user.target
+    ''')
+    path_content = textwrap.dedent(f'''\
+        [Unit]
+        Description=Watch frp client config - %i
+
+        [Path]
+        PathModified={config_dir}/frpc-%i.toml
+        Unit=frpc-server-reload@%i.service
+
+        [Install]
+        WantedBy=multi-user.target
+    ''')
+    reload_content = textwrap.dedent(f'''\
+        [Unit]
+        Description=Reload frp client - %i after config change
+
+        [Service]
+        Type=oneshot
+        ExecStart={systemctl} restart frpc-server@%i.service
+    ''')
+
+    changed = False
+    for path, content in [
+        (SECONDARY_SERVICE_UNIT_PATH, service_content),
+        (SECONDARY_PATH_UNIT_PATH, path_content),
+        (SECONDARY_RELOAD_UNIT_PATH, reload_content),
+    ]:
+        try:
+            if not path.exists() or path.read_text(encoding='utf-8') != content:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(content, encoding='utf-8')
+                changed = True
+        except Exception as exc:
+            return False, f'写入 {path} 失败：{exc}'
+
+    if changed:
+        code, out, err = run_cmd(['systemctl', 'daemon-reload'])
+        if code != 0:
+            return False, err or out or 'systemctl daemon-reload 失败'
+        append_manager_log('已更新 frpc 多实例 systemd 模板')
+    return True, 'ok'
+
+
+def ensure_server_services(servers, old_servers=None):
+    """Enable/start one systemd instance per secondary server, stop removed ones."""
+    if not systemd_mode():
+        return {'ok': True, 'skipped': True, 'errors': [], 'messages': []}
+
+    current = []
+    for server in servers or []:
+        names = secondary_service_names(server)
+        if names['service']:
+            current.append((server, names))
+    previous = []
+    for server in old_servers or []:
+        names = secondary_service_names(server)
+        if names['service']:
+            previous.append((server, names))
+
+    if not current and not previous:
+        return {'ok': True, 'skipped': True, 'errors': [], 'messages': []}
+
+    ok, template_message = ensure_secondary_unit_templates()
+    if not ok:
+        append_manager_log(f'多实例模板初始化失败：{template_message}')
+        return {'ok': False, 'skipped': False, 'errors': [template_message], 'messages': []}
+
+    errors = []
+    messages = []
+    for server, names in current:
+        for unit in (names['service'], names['path']):
+            code, out, err = run_cmd(['systemctl', 'enable', '--now', unit])
+            if code != 0:
+                errors.append(f'{unit} 启用失败：{err or out}')
+            else:
+                messages.append(f'{unit} 已启用')
+
+    current_instances = {names['instance'] for _, names in current}
+    for server, names in previous:
+        if names['instance'] in current_instances:
+            continue
+        for unit in (names['service'], names['path']):
+            code, out, err = run_cmd(['systemctl', 'disable', '--now', unit])
+            if code != 0:
+                messages.append(f'{unit} 停用失败：{err or out}')
+            else:
+                messages.append(f'{unit} 已停用')
+
+    if errors:
+        append_manager_log('服务端实例操作失败：' + '；'.join(errors))
+    return {'ok': not errors, 'skipped': False, 'errors': errors, 'messages': messages}
+
+
+def attach_server_service_status(servers):
+    if not systemd_mode():
+        return servers
+    for server in servers:
+        if path_key(server.get('configPath') or '') == path_key(CONFIG_PATH):
+            service = SERVICE_NAME
+        else:
+            service = secondary_service_names(server)['service']
+        if not service:
+            continue
+        code, out, err = run_cmd(['systemctl', 'is-active', service])
+        server['serviceName'] = service
+        server['serviceActive'] = out.strip() == 'active'
+    return servers
+
+
 def start_frpc_process():
     pid = read_pid(FRPC_PROCESS_PID_PATH)
     if process_is_running(pid):
@@ -997,6 +1521,7 @@ def start_frpc_process():
     if not binary:
         return False, '未找到 frpc 可执行文件，请配置 FRPC_BIN_PATH 或放置 frpc.exe'
 
+    config_path = primary_config_path()
     FRPC_PROCESS_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
     log = FRPC_PROCESS_LOG_PATH.open('ab')
     try:
@@ -1007,9 +1532,9 @@ def start_frpc_process():
         }
         if os.name == 'nt':
             kwargs['creationflags'] = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
-        process = subprocess.Popen([str(binary), '-c', str(CONFIG_PATH)], **kwargs)
+        process = subprocess.Popen([str(binary), '-c', str(config_path)], **kwargs)
         write_pid(FRPC_PROCESS_PID_PATH, process.pid)
-        append_manager_log(f'FRPC 进程已启动，PID {process.pid}')
+        append_manager_log(f'FRPC 进程已启动，PID {process.pid}，配置 {config_path}')
         return True, f'frpc 已启动，PID {process.pid}'
     except Exception as e:
         return False, f'frpc 启动失败：{e}'
@@ -1235,36 +1760,103 @@ def index():
     return render_template('index.html')
 
 
+def legacy_server_fields(servers):
+    if not servers:
+        return {}
+    server = servers[0]
+    return {
+        'serverAddr': server.get('serverAddr', ''),
+        'serverPort': server.get('serverPort', ''),
+        'token': server.get('token', ''),
+        'tlsEnable': server.get('tlsEnable', True),
+    }
+
+
 @APP.get('/api/config')
 def get_config():
-    server, proxies, settings = load_state()
-    text = CONFIG_PATH.read_text(encoding='utf-8') if CONFIG_PATH.exists() else ''
-    return jsonify({'server': server, 'proxies': proxies, 'settings': settings, 'toml': text})
+    servers, proxies, settings = load_state()
+    decorated = attach_server_service_status(decorate_servers(servers, proxies))
+    text = ''
+    if servers:
+        try:
+            config_path = Path(servers[0].get('configPath') or CONFIG_PATH)
+            if config_path.exists():
+                text = config_path.read_text(encoding='utf-8')
+        except Exception:
+            text = ''
+    return jsonify({
+        'servers': decorated,
+        'server': legacy_server_fields(servers),
+        'proxies': proxies,
+        'settings': settings,
+        'toml': text,
+    })
 
 
 @APP.post('/api/build-toml')
 def build_toml_api():
-    data = request.get_json(force=True)
-    server = data.get('server', {})
-    proxies = data.get('proxies', [])
+    data = request.get_json(force=True) or {}
+    servers = coerce_payload_servers(data)
+    proxies = coerce_payload_proxies(data, servers)
     try:
-        text = build_toml(server, proxies)
-        return jsonify({'ok': True, 'toml': text})
+        tomls = build_server_tomls(servers, proxies)
+        preview_servers = [{
+            'id': server['id'],
+            'name': server['name'],
+            'configPath': server['configPath'],
+            'toml': tomls[server['id']],
+        } for server in servers]
+        return jsonify({
+            'ok': True,
+            'servers': preview_servers,
+            'tomls': tomls,
+            'toml': preview_servers[0]['toml'] if preview_servers else '',
+        })
     except Exception as e:
         return jsonify({'ok': False, 'message': f'生成失败：{e}'}), 400
 
 
 @APP.post('/api/validate')
 def validate_api():
-    data = request.get_json(force=True)
-    return jsonify(validate_payload(data.get('server', {}), data.get('proxies', [])))
+    data = request.get_json(force=True) or {}
+    servers = coerce_payload_servers(data)
+    proxies = coerce_payload_proxies(data, servers)
+    return jsonify(validate_payload(servers, proxies))
+
+
+@APP.post('/api/server-test')
+def server_test_api():
+    data = request.get_json(force=True) or {}
+    server = data.get('server') if isinstance(data.get('server'), dict) else data
+    server_addr = str(server.get('serverAddr') or '').strip()
+    try:
+        server_port = int(server.get('serverPort'))
+        if server_port < 1 or server_port > 65535:
+            raise ValueError()
+    except (TypeError, ValueError):
+        return jsonify({'ok': False, 'reachable': False, 'message': '服务端端口必须是 1-65535 之间的数字'}), 400
+    if not server_addr:
+        return jsonify({'ok': False, 'reachable': False, 'message': '服务端地址不能为空'}), 400
+    started = time.perf_counter()
+    reachable = check_tcp(server_addr, server_port, timeout=1.2)
+    latency = int(round((time.perf_counter() - started) * 1000))
+    return jsonify({
+        'ok': True,
+        'reachable': reachable,
+        'latencyMs': latency if reachable else None,
+        'message': f'服务端地址可达（{server_addr}:{server_port}）' if reachable else f'无法连接 {server_addr}:{server_port}',
+    })
 
 
 @APP.post('/api/config')
 def save_config_api():
-    data = request.get_json(force=True)
-    server = data.get('server', {})
-    proxies = data.get('proxies', [])
+    data = request.get_json(force=True) or {}
+    try:
+        old_servers, _, _ = load_state()
+    except Exception:
+        old_servers = []
+    servers = coerce_payload_servers(data)
+    proxies = coerce_payload_proxies(data, servers)
     raw_settings = data.get('settings', {})
     settings = normalize_settings(raw_settings)
     try:
@@ -1276,16 +1868,38 @@ def save_config_api():
             'ok': False,
             'message': '端口最大限制数必须是 1-65535 之间的数字'
         }), 400
-    result = validate_payload(server, proxies)
+    result = validate_payload(servers, proxies)
     if result['errors']:
-        return jsonify({'ok': False, 'message': '配置校验未通过', **result}), 400
+        return jsonify({'ok': False, 'message': result['errors'][0], **result}), 400
     try:
-        text = build_toml(server, proxies)
-        CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
-        CONFIG_PATH.write_text(text, encoding='utf-8')
-        save_state(server, proxies, settings)
-        append_manager_log(f'配置已保存，规则数 {len(proxies)}')
-        return jsonify({'ok': True, 'message': '配置已保存', 'settings': settings, 'toml': text, **result})
+        tomls = build_server_tomls(servers, proxies)
+        for server in servers:
+            config_path = Path(server['configPath'])
+            config_path.parent.mkdir(parents=True, exist_ok=True)
+            config_path.write_text(tomls[server['id']], encoding='utf-8')
+        save_state(servers, proxies, settings)
+        service_result = ensure_server_services(servers, old_servers)
+        decorated = attach_server_service_status(decorate_servers(servers, proxies))
+        append_manager_log(f'配置已保存，服务端 {len(servers)} 个，规则 {len(proxies)} 条')
+        if len(servers) > 1:
+            message = f'配置已保存，已写入 {len(servers)} 个服务端配置文件'
+        elif len(servers) == 1:
+            message = '配置已保存'
+        else:
+            message = '配置已保存（尚未添加服务端连接）'
+        if service_result.get('errors'):
+            message += '；部分服务端实例操作失败：' + '；'.join(service_result['errors'][:2])
+        return jsonify({
+            'ok': True,
+            'message': message,
+            'servers': decorated,
+            'server': legacy_server_fields(servers),
+            'proxies': proxies,
+            'settings': settings,
+            'services': service_result,
+            'toml': tomls[servers[0]['id']] if servers else '',
+            **result,
+        })
     except Exception as e:
         return jsonify({'ok': False, 'message': f'保存失败：{e}'}), 500
 
@@ -1319,10 +1933,22 @@ def restart_api():
         ok, message = schedule_manager_restart()
         return jsonify({'ok': ok, 'message': message, 'service_mode': 'manager', 'restarted': ok, 'restart_target': 'manager' if ok else 'manager'}), (200 if ok else 500)
 
+    try:
+        servers, _, _ = load_state()
+    except Exception:
+        servers = []
+    service_result = ensure_server_services(servers)
     code, out, err = run_cmd(['systemctl', 'restart', SERVICE_NAME])
     if code != 0:
         return jsonify({'ok': False, 'message': err or out or '重启失败', 'code': code}), 500
-    return jsonify({'ok': True, 'message': 'frpc 已重启'})
+    if service_result.get('errors'):
+        return jsonify({
+            'ok': False,
+            'message': '主实例已重启，但部分次要实例启动失败：' + '；'.join(service_result['errors'][:2]),
+            'services': service_result,
+            'restarted': True,
+        }), 500
+    return jsonify({'ok': True, 'message': 'frpc 实例已重启', 'services': service_result, 'restarted': True})
 
 
 @APP.get('/api/status')
